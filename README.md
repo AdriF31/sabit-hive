@@ -1,0 +1,342 @@
+# Sabit Hive
+
+Sabit Hive is a team of eight Kiro agents that builds software on its own: a product owner, business analyst, designer, architect, backend and frontend developers, QA, and a technical writer for end-user docs. You give it a goal. It plans, specifies, designs, builds, verifies and documents, and it stops to ask you only when something is urgent. A web monitor shows every message, tool call and handoff as it happens.
+
+It is built on [Kiro CLI](https://kiro.dev) and on a spec-first Go + SvelteKit project template (described in the second half of this file). Sabit Hive is made for [Sabit](https://sabitcommunity.org). "Runs on Kiro CLI" is a description, not an endorsement.
+
+## How it works
+
+```
+goal ─▶ PO plans backlog items
+        │
+ item:  spec ─▶ mockup ─▶ api ─▶ build ─▶ verify ─▶ uat ─▶ userdocs ─▶ done
+        BA      UX        architect  backend   QA       PO      tech writer
+                                     frontend            (signs off for you)
+```
+
+1. You add a **goal** in the monitor.
+2. A small scheduler (plain Go, no model calls) reads `docs/backlog/` and starts the agent that owns the next step as its own `kiro-cli chat` process.
+3. Each agent reads its backlog item, does its part, appends a handoff row, and sets the item's `stage`, `owner` and `status`. The backlog file is the only channel between agents.
+4. `swarm-po` approves requirements, mockups, ADRs and UAT on your behalf, after reading the actual files. `swarm-qa` independently runs `make verify STRICT=1`.
+5. Decisions the team makes for you are recorded in `docs/decisions/`, with guesses marked as assumptions.
+
+## The team
+
+| Agent | Does | Writes only to |
+|---|---|---|
+| `swarm-po` | Plans goals, routes questions, approves each stage for you, escalates | `docs/backlog/`, `docs/decisions/`, status lines of reviewed docs |
+| `swarm-ba` | Requirement with numbered acceptance criteria | `docs/requirements/` |
+| `swarm-ux` | `DESIGN.md` direction and HTML mockups at 360 / 768 / 1280 px | `DESIGN.md`, `docs/design/` |
+| `swarm-architect` | ERD, migrations, diagrams, OpenAPI contract, ADRs | `docs/api`, `docs/database`, `docs/diagrams`, `docs/adr`, `backend/db/migrations` |
+| `swarm-backend` | Go code, tests first | `backend/` (not migrations) |
+| `swarm-frontend` | Svelte code from the mockups and generated API types | `frontend/` (not `schema.d.ts`) |
+| `swarm-qa` | Independent verification, traceability, UAT evidence. Never fixes product code | `docs/backlog/reports/`, test files |
+| `swarm-tech-writer` | Handbook, tutorials, FAQ, release notes, checked against a running build | `docs/user/` |
+
+Write scopes are enforced by each agent's permission rules in `.kiro/agents/*.json`, not only by its prompt. Agent ids and `tools/swarm/` keep the older name `swarm`; the product name is Sabit Hive.
+
+## Requirements
+
+- [Kiro CLI](https://kiro.dev) 3.x, logged in (`kiro-cli login`). Agents spend your Kiro credits.
+- Go 1.23 or newer for the scheduler; Go 1.24, Node.js 22, npm and Docker for the application the agents build.
+- `make`, `git`, `python3`.
+
+## Quick start
+
+```bash
+make init NAME=myapp # once, when starting a new project from this repo
+make setup           # app dependencies and git hooks (first time)
+make db-up           # PostgreSQL, needed for QA's strict verification
+make migrate-up
+
+make hive            # starts the team and the monitor
+```
+
+Open <http://127.0.0.1:7777>, choose **New goal**, and describe what you want built. Watch the **Feed**. Nothing else is needed until the banner at the top asks for you.
+
+Other ways to run it:
+
+| Command | Does |
+|---|---|
+| `make hive` | Team plus monitor on `127.0.0.1:7777` |
+| `make hive-monitor` | Monitor only: reads the backlog and event log, starts nothing |
+| `make hive-test` | Tests the scheduler and the monitor against a fake `kiro-cli`. Spends no credits |
+| `make backlog` | Lists backlog items by stage, owner and status |
+| `make trace-check` | Fails when a requirement is not linked to its mockups, operations and tests |
+| `kiro-cli chat --agent swarm-ba` | Run one agent by hand; name the backlog item in your first message |
+
+Flags (run from `tools/swarm`): `go run . --root ../.. --addr 127.0.0.1:7777 [--no-run]`.
+
+## The monitor
+
+- **Header:** the swarm state, autonomy mode and credits used. **Pause**, **Resume** and **New goal** are here. Under it a rail of eight stages shows how many items sit in each and flags any that are running, waiting for review, blocked or escalated.
+- **Alerts:** a red or amber block at the top for an escalation (with a reply box), a stuck goal (with **Retry**), or a paused swarm.
+- **Agents:** what each agent is doing now. Selecting one filters the feed to it.
+- **Feed:** every message, tool call and result, handoff, question, answer and escalation, live. Filter by agent, item or run. Tool calls are hidden until you tick **Tool calls**.
+- **Items:** each backlog item with a stage track, owner, status, its handoffs and questions.
+- **Interactions:** a graph and a table of who handed work to or asked whom.
+- **Decisions:** the records in `docs/decisions/`. Review these to see what the team assumed.
+
+The monitor works in light and dark and on a phone. Design notes: `tools/swarm/DESIGN.md`. Accessibility and the antislop gate report: `tools/swarm/ANTISLOP-REPORT.md`.
+
+## Autonomy and escalation
+
+By default (`"autonomy": "full"`) you are not asked for approvals. Agents decide inside their expertise and record choices. They stop for you only in these cases:
+
+| Code | Case |
+|---|---|
+| E1 | Irreversible or production-affecting action: deploy, real-data migration, delete, force-push, publish |
+| E2 | Something agents cannot get: credentials, API keys, accounts, paid services |
+| E3 | Legal, security or privacy exposure the docs do not settle |
+| E4 | A business fact that cannot be inferred and is costly to get wrong: pricing, money, contract terms |
+| E5 | Three runs in a row on one item with no progress (raised by the scheduler) |
+| E6 | The credit budget is reached (the scheduler pauses) |
+| E7 | The environment is broken: toolchain, Docker, database, network |
+
+Reply in the banner. Your reply is written to the item's handoff log and `swarm-po` acts on it. Set `"autonomy": "gated"` to make every approval wait for you, which suits a first run. Full rules: `.agents/docs/autonomy.md`.
+
+## Configuration
+
+`swarm.config.json` in the repository root. Missing fields use these defaults.
+
+| Field | Default | Meaning |
+|---|---|---|
+| `autonomy` | `full` | `full`: the PO approves for you. `gated`: every approval waits for you |
+| `maxAttempts` | `3` | Runs without progress before an item escalates (E5) |
+| `parallel` | `1` | Runs at once. Above 1, different items share one working tree and git operations can collide |
+| `maxCredits` | `0` | Credit cap for the session. `0` means no cap. At the cap the swarm pauses (E6) |
+| `pollSeconds` | `5` | How often the scheduler looks for work |
+| `runTimeoutMinutes` | `45` | A single run is stopped after this long |
+
+Environment variables: `SWARM_KIRO_BIN` (path to `kiro-cli`, default `kiro-cli`) and `SWARM_TOKEN` (see below).
+
+## Working with the backlog
+
+A backlog item is `docs/backlog/BL-###-slug.md`, copied from `_template.md`. You normally never write one; the PO does. Its front matter drives everything:
+
+- `stage`: `spec`, `mockup`, `api`, `build`, `verify`, `uat`, `userdocs`, `done`
+- `owner`: the agent that acts next
+- `status`: `ready`, `in-progress`, `blocked` (a question for the PO), `needs-review` (the PO approves), `escalated` (waits for you), `done`
+
+Goals you submit land in `docs/backlog/goals/`. Agents ask each other questions in the item's **Questions** table and pass work on in its **Handoff log**. Artifacts go where the template always put them: `docs/requirements`, `docs/design/mockups`, `docs/api/openapi.yaml`, `backend/`, `frontend/`, `docs/user`.
+
+## Safety, cost and access
+
+- **Credits:** each run spends Kiro credits. Set `maxCredits` before leaving it unattended.
+- **Permissions:** agents run headless, so a command that needs approval fails instead of asking. Each agent's allowed shell commands and write paths are listed in its JSON file. Force-push, `reset --hard`, `rm -rf` and `sudo` are denied for all of them.
+- **Network:** the monitor listens on loopback only. To open it to your network, set `SWARM_TOKEN` and pass `--addr 0.0.0.0:7777`; the server refuses a non-loopback address without a token. Put TLS in front of it. Open `/?token=...` once to set a cookie.
+- **Writes:** every write request needs an `X-Swarm` header, and the Host header is checked. Agent output is shown as text only.
+- **Data:** the event log is `.swarm/events.jsonl` (git-ignored). Delete `.swarm/` to clear the monitor's history; backlog items and decisions are not affected.
+
+## Troubleshooting
+
+| Symptom | Likely cause and fix |
+|---|---|
+| Nothing starts | `kiro-cli` is not logged in or not on `PATH`. Run `kiro-cli login`; set `SWARM_KIRO_BIN` if needed |
+| An agent says a permission request failed | The command is not in that agent's allowlist. Add it to `.kiro/agents/<agent>.json` under `permissions.rules` |
+| Item escalated with E5 | Three runs changed nothing. Read the item's last handoff row and the feed, fix the cause, then reply in the banner |
+| "Goal ... was not planned" | The PO could not plan it. Check the feed, then **Retry** |
+| QA reports `db-ddl-check` failed | The database is down. Run `make db-up migrate-up` |
+| Port 7777 in use | Run the scheduler directly with another `--addr` |
+| Monitor shows "Server unreachable" | The scheduler stopped. Restart `make hive`; items on disk are intact |
+
+## Repository additions
+
+```
+.kiro/agents/             the eight agents (JSON) and their prompts
+.agents/docs/swarm.md     roles, lifecycle, protocol
+.agents/docs/autonomy.md  who approves, escalation codes E1-E7
+.agents/workflows/05-user-docs.md   the post-UAT documentation workflow
+docs/backlog/             items, goals, QA reports
+docs/decisions/           decisions and assumptions the team made for you
+docs/user/                end-user handbook, tutorials, FAQ, release notes
+tools/swarm/              scheduler and monitor (Go, no dependencies), DESIGN.md, ANTISLOP-REPORT.md
+scripts/trace-check.sh    traceability gate used by make verify
+swarm.config.json
+```
+
+## Known limits
+
+- The scheduler and monitor are tested against a fake `kiro-cli`, and one real run (the PO planning a goal and the BA starting) was observed. A full goal through every stage on real agents has not been run.
+- `parallel` above 1 is untested.
+- The monitor was checked in Chrome only, with automated accessibility tests (axe-core) and no screen-reader pass.
+- Autonomy removes your approvals, not the checks: the PO reviews files and QA verifies independently. Read `docs/decisions/` for the assumptions the team made.
+
+## Credits and licenses
+
+- Sabit colors, fonts and radius come from sabitcommunity.org. Plus Jakarta Sans and Inter are bundled under the SIL Open Font License (`tools/swarm/web/fonts/`).
+- The antislop skills in `.agents/skills/` are MIT licensed (`.agents/skills/ANTISLOP-LICENSE`).
+- Add your own license for the rest.
+
+---
+
+## The application template (<PROJECT>)
+
+A project template for a Go API and a SvelteKit web app, built spec-first and designed to be driven by an AI coding agent. Requirements, mockups, database design, diagrams and the API contract are written down before the code, and the agent follows fixed workflows to produce them.
+
+Agents read [`AGENTS.md`](AGENTS.md). This file is the guide for people.
+
+### What you get
+
+| Area | Choice |
+|---|---|
+| Backend | Go, standard `net/http`, PostgreSQL, `pgx` + `sqlc`, `goose` migrations |
+| Frontend | SvelteKit, Svelte 5 (runes), TypeScript, Tailwind CSS v4 |
+| API contract | OpenAPI 3.1 in `docs/api/openapi.yaml`, rendered with Stoplight Elements, linted with Spectral |
+| Database docs | Mermaid ERD, data dictionary, DDL snapshot generated from migrations |
+| Diagrams | Mermaid: C4 context and container, sequence and state templates |
+| UI quality | [antislop](https://github.com/miqdadbadjuber/anti-slop) skills vendored in `.agents/skills/` (MIT) |
+| Auth (starter) | Username/password and Google sign-in, server-side sessions, single-tenant. See `docs/adr/0002-auth-model.md` and `REQ-001` |
+
+### Prerequisites
+
+- Go 1.24 or newer
+- Node.js 22 and npm
+- Docker (for local PostgreSQL)
+- `make`, `git`, `python3` (used by `make docs-serve`)
+
+### Start a project
+
+1. Copy this folder, then rename the placeholders:
+   ```bash
+   make init NAME=myapp
+   ```
+2. Install dependencies and tools, then start the database:
+   ```bash
+   make setup        # also creates .env from .env.example and enables git hooks
+   make db-up
+   make migrate-up
+   ```
+3. Run it:
+   ```bash
+   make dev          # API on :8080, web on :5173
+   make docs-serve   # API reference on http://localhost:8081
+   ```
+4. Open your AI agent in this folder and tell it what you want to build. It reads `AGENTS.md` and starts with the design interview (see below).
+
+`make help` lists every target.
+
+### How work flows
+
+```
+mockup (only if a screen has no approved mockup)
+   ↓
+01-spec → 02-backend → 03-frontend → 04-verify
+```
+
+Each step is a file in `.agents/workflows/`. Ask the agent to "run the spec workflow" and so on, or let it pick the next step.
+
+| Step | You get |
+|---|---|
+| `mockup` | `DESIGN.md` (visual direction) and approved HTML mockups `MK-###` in `docs/design/mockups/` |
+| `01-spec` | A requirement `REQ-###` in `docs/requirements/` with acceptance criteria and mockup references |
+| `02-backend` | ERD, migration, DDL snapshot, data dictionary, diagrams, OpenAPI changes, then Go code and tests |
+| `03-frontend` | Svelte code built from the mockup and the generated API types, with tests |
+| `04-verify` | `make verify` output, traceability check, screenshots, antislop report |
+
+Backend and frontend can run in parallel once `openapi.yaml` is merged. The agent stops for your approval on requirements, mockups, and any hard-to-reverse decision.
+
+#### First thing to do on a real project
+
+`DESIGN.md` is empty on purpose (`STATUS: TEMPLATE`). Before any UI work the agent will ask you for the product, audience, three tone words, references and brand constraints, then write `DESIGN.md`. It will not choose a style for you. Give it any logo, colors or fonts you must keep.
+
+Then decide about the starter auth requirement: keep `REQ-001` and `docs/design/mockups/_briefs/auth.md`, adapt them, or delete them.
+
+### Repository layout
+
+```
+AGENTS.md                 router for agents: rules, commands, index
+DESIGN.md                 visual direction (template until a project starts)
+CONTEXT.md                project vocabulary
+.agents/
+  docs/                   topic docs: stack, architecture, backend, frontend, docs standards, workflow, extending
+  workflows/              mockup, 01-spec, 02-backend, 03-frontend, 04-verify
+  skills/                 antislop skills
+backend/                  Go API: cmd/, internal/<module>/, db/migrations, db/queries
+frontend/                 SvelteKit: routes/, lib/features/<name>, lib/shared, lib/api
+docs/
+  requirements/           REQ-###
+  design/mockups/         MK-### and INDEX.md
+  database/               erd.md, data-dictionary.md, schema.sql (generated)
+  diagrams/               c4, sequence, state
+  api/                    openapi.yaml, index.html (Stoplight Elements)
+  adr/                    architecture decision records
+scripts/  Makefile  docker-compose.yml  .env.example
+```
+
+### Commands
+
+| Command | Does |
+|---|---|
+| `make setup` | Install Go and npm dependencies, goose, sqlc, golangci-lint, git hooks |
+| `make dev` | Run API and web together |
+| `make db-up` / `db-down` | Start or stop PostgreSQL |
+| `make migrate-up` / `migrate-down` | Apply or roll back migrations |
+| `make migrate-new NAME=add_orders` | Create a migration |
+| `make gen` | Generate sqlc code and the TypeScript API types from `openapi.yaml` |
+| `make db-ddl` | Dump the schema to `docs/database/schema.sql` |
+| `make docs-lint` | Lint `openapi.yaml` with Spectral |
+| `make docs-serve` | Serve the API reference at :8081 |
+| `make mockups-index` | Rebuild `docs/design/mockups/INDEX.md` |
+| `make skills-update` | Refresh the vendored antislop skills |
+| `make prod-build` / `prod-migrate` / `prod-up` | Build, migrate and start the UAT/production container (see below) |
+| `make verify` | Generated-code check, lint, tests, API lint, schema drift check |
+
+### Rules the agent follows
+
+The full list is in `AGENTS.md`. In short:
+
+- No feature code without a requirement, and no screen without an approved mockup.
+- `openapi.yaml` changes first, then code. The generated `schema.d.ts` is never edited by hand.
+- Database changes only through migrations, with the ERD and data dictionary updated in the same change.
+- Backend layers: handler → service → repository. Frontend layers: routes → features → shared.
+- Nothing is invented. Unknowns are marked `TBD-critical`, `TBD-important` or `TBD-optional` and raised with you.
+- "Done" means `make verify` output is shown, not claimed.
+
+These are defaults. You can change any of them: tell the agent, and it will edit the rule and record an ADR when the change is hard to reverse. `.agents/docs/extending.md` lists what is already flexible and what the template does not cover yet (realtime, background jobs, uploads, i18n, multi-tenant, other databases).
+
+### Configuration
+
+Copy `.env.example` to `.env` (done by `make setup`). Only variable names are committed. The Google sign-in and first-admin variables are empty by default:
+
+| Variable | Purpose |
+|---|---|
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URL` | Google sign-in. Left empty, the Google option stays off. |
+| `ADMIN_USERNAME`, `ADMIN_PASSWORD` | Seeds the first admin at startup if that user does not exist. Remove the password after first start. |
+
+The backend does not read the auth variables until `REQ-001` is implemented.
+
+### Deploying to UAT or production
+
+Local development is unchanged. For UAT or production, run the backend as a container with `docker-compose.prod.yml`:
+
+```bash
+cp .env.prod.example .env.prod      # use .env.uat for UAT; both are git-ignored
+# fill in DATABASE_URL, API_IMAGE, API_TAG, ...
+make prod-build ENV_FILE=.env.prod
+make prod-migrate ENV_FILE=.env.prod
+make prod-up ENV_FILE=.env.prod     # WITH_DB=1 adds a bundled, unpublished PostgreSQL
+                                    # WITH_WEB=1 (build and up) adds the SvelteKit container
+```
+
+The images are distroless, non-root and read-only, with health checks, and they listen on `127.0.0.1` (`API_PORT`, `WEB_PORT`) so a reverse proxy can sit in front. Migrations ship in their own image. Full guide, release order and the list of things not covered yet: `.agents/docs/deployment.md`.
+
+### Viewing the API reference
+
+`make docs-serve` serves `docs/api/` and renders `openapi.yaml` with Stoplight Elements. The page loads the Elements script from unpkg, so it needs internet access.
+
+### Changing the template
+
+- Different CSS, database, router or tenancy model: see `.agents/docs/extending.md` and `docs/adr/`.
+- Update antislop: `make skills-update`, then review the diff.
+- Keep `AGENTS.md` short. Put detail in `.agents/docs/`.
+
+### Known gaps
+
+- The Go code passes `go vet` and `go test` (run in a Go 1.24 container) and the production container was run end to end with a bundled database. The dev flow (`make setup`, host-run migrations, `golangci-lint`, a full `make verify`) has not been run. Run `make setup && make db-up && make migrate-up && make verify` once and fix anything that fails.
+- Go library choices for auth (argon2id, OIDC client, rate limiter) are not made yet.
+
+### Licenses
+
+The antislop skills in `.agents/skills/` are MIT licensed (`.agents/skills/ANTISLOP-LICENSE`). Add your own license for the rest.
+

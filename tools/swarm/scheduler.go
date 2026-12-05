@@ -1,0 +1,479 @@
+package main
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"path/filepath"
+	"regexp"
+	"sort"
+	"strings"
+	"sync"
+	"time"
+)
+
+const poAgent = "swarm-po"
+
+type Action struct {
+	Kind   string // run | escalate | wait | skip
+	Agent  string
+	Mode   string // work | route | approve
+	Reason string
+}
+
+// decide maps an item's front matter to the next step. It is pure so the
+// routing rules can be tested without starting anything.
+func decide(it Item, cfg Config, roles map[string]bool) Action {
+	switch it.Status {
+	case "done":
+		return Action{Kind: "skip"}
+	case "escalated":
+		return Action{Kind: "wait"}
+	case "needs-review":
+		if cfg.Autonomy == "gated" {
+			return Action{Kind: "escalate", Reason: "approval required (autonomy: gated)"}
+		}
+		return Action{Kind: "run", Agent: poAgent, Mode: "approve"}
+	case "blocked":
+		return Action{Kind: "run", Agent: poAgent, Mode: "route"}
+	case "ready", "in-progress", "":
+		if it.Stage == "done" {
+			return Action{Kind: "skip"}
+		}
+		if it.Owner == poAgent {
+			return Action{Kind: "run", Agent: poAgent, Mode: "route"}
+		}
+		if roles[it.Owner] {
+			return Action{Kind: "run", Agent: it.Owner, Mode: "work"}
+		}
+		return Action{Kind: "run", Agent: poAgent, Mode: "route"}
+	}
+	return Action{Kind: "run", Agent: poAgent, Mode: "route"}
+}
+
+func buildTask(it Item, a Action, cfg Config) string {
+	var sb strings.Builder
+	fmt.Fprintf(&sb, "Backlog item: %s (stage: %s, status: %s, owner: %s).\n", it.Path, it.Stage, it.Status, it.Owner)
+	fmt.Fprintf(&sb, "Autonomy mode: %s. Read .agents/docs/autonomy.md. The user is not available: decide as the expert in your role, record decisions, escalate only for E1-E7.\n", cfg.Autonomy)
+	switch a.Mode {
+	case "work":
+		fmt.Fprintf(&sb, "Do your role's work for stage %q as your workflow describes. Finish with a handoff row and update stage, owner and status on the item. If an approval is needed from the product owner, set status needs-review.\n", it.Stage)
+	case "route":
+		sb.WriteString("You are triaging this item as product owner. Answer or route every open Questions row (write the answer in the row, set State to answered, then set status ready and owner to the asker or the right role). A user reply in the handoff log is authoritative. If it cannot be resolved by an expert decision, escalate with the reason code.\n")
+	case "approve":
+		sb.WriteString("You are reviewing this item as product owner, acting for the user. Check the artifacts against the goal and acceptance criteria. Approve (flip the artifact status line, run `make mockups-index` for mockups, record any decision in docs/decisions/) and advance stage and owner, or reject with specific reasons and send it back to the owner with status ready.\n")
+	}
+	if n := len(it.Handoffs); n > 0 {
+		fmt.Fprintf(&sb, "Last handoff: %s\n", strings.Join(it.Handoffs[n-1], " | "))
+	}
+	var open []string
+	for _, q := range it.Questions {
+		if len(q) >= 6 && !strings.EqualFold(q[5], "answered") && !strings.EqualFold(q[5], "closed") {
+			open = append(open, strings.Join(q, " | "))
+		}
+	}
+	if len(open) > 0 {
+		fmt.Fprintf(&sb, "Open questions:\n- %s\n", strings.Join(open, "\n- "))
+	}
+	return sb.String()
+}
+
+type RunInfo struct {
+	ID      string    `json:"id"`
+	Agent   string    `json:"agent"`
+	Item    string    `json:"item"`
+	Mode    string    `json:"mode"`
+	Start   time.Time `json:"start"`
+	End     time.Time `json:"end,omitempty"`
+	Status  string    `json:"status"`
+	Credits float64   `json:"credits"`
+	Last    string    `json:"last,omitempty"`
+}
+
+type Sched struct {
+	Root   string
+	Cfg    Config
+	Hub    *Hub
+	Runner Runner
+	Roles  map[string]bool
+
+	mu          sync.Mutex
+	inflight    map[string]bool
+	running     map[string]*RunInfo
+	history     []RunInfo
+	attempts    map[string]int
+	credits     float64
+	paused      bool
+	pauseReason string
+	runSeq      int
+	wg          sync.WaitGroup
+}
+
+func newSched(root string, cfg Config, hub *Hub, r Runner) *Sched {
+	roles := map[string]bool{}
+	m, _ := filepath.Glob(filepath.Join(root, ".kiro", "agents", "swarm-*.json"))
+	for _, p := range m {
+		roles[strings.TrimSuffix(filepath.Base(p), ".json")] = true
+	}
+	return &Sched{Root: root, Cfg: cfg, Hub: hub, Runner: r, Roles: roles,
+		inflight: map[string]bool{}, running: map[string]*RunInfo{}, attempts: map[string]int{}}
+}
+
+func (s *Sched) Pause(reason string) {
+	s.mu.Lock()
+	s.paused, s.pauseReason = true, reason
+	s.mu.Unlock()
+	s.Hub.Emit(Event{Kind: "system", Text: "paused: " + reason})
+}
+
+func (s *Sched) Resume() {
+	s.mu.Lock()
+	s.paused, s.pauseReason = false, ""
+	s.mu.Unlock()
+	s.Hub.Emit(Event{Kind: "system", Text: "resumed"})
+}
+
+func (s *Sched) Loop(ctx context.Context) {
+	t := time.NewTicker(time.Duration(s.Cfg.PollSeconds) * time.Second)
+	defer t.Stop()
+	s.Tick(ctx)
+	for {
+		select {
+		case <-ctx.Done():
+			s.wg.Wait()
+			return
+		case <-t.C:
+			s.Tick(ctx)
+		}
+	}
+}
+
+func (s *Sched) capacity() bool {
+	return len(s.running) < s.Cfg.Parallel
+}
+
+// Tick starts as many runs as capacity allows. Escalations are applied inline.
+func (s *Sched) Tick(ctx context.Context) {
+	s.mu.Lock()
+	if s.paused {
+		s.mu.Unlock()
+		return
+	}
+	s.mu.Unlock()
+
+	if goals := pendingGoals(s.Root); len(goals) > 0 {
+		for _, g := range goals {
+			key := "goal:" + g
+			s.mu.Lock()
+			ok := !s.inflight[key] && s.capacity()
+			if ok {
+				s.inflight[key] = true
+			}
+			s.mu.Unlock()
+			if ok {
+				task := fmt.Sprintf("New goal from the user: %s.\nAutonomy mode: %s. Read .agents/docs/autonomy.md and docs/backlog/_template.md. Plan the goal into backlog items of size L or smaller: copy the template to docs/backlog/BL-###-slug.md (next free number), set stage spec, owner swarm-ba, status ready, req TBD. Record the product direction (audience, tone, constraints, assumptions) in docs/decisions/ as the stand-in for the DESIGN.md interview. Then set status: planned in the goal file and list the item ids in it.", g, s.Cfg.Autonomy)
+				s.start(ctx, key, RunSpec{Agent: poAgent, Item: "", Mode: "goal", Task: task}, nil)
+			}
+		}
+	}
+
+	items, err := loadItems(s.Root)
+	if err != nil {
+		return
+	}
+	for _, it := range items {
+		a := decide(it, s.Cfg, s.Roles)
+		switch a.Kind {
+		case "escalate":
+			s.escalate(it, a.Reason)
+		case "run":
+			s.mu.Lock()
+			ok := !s.inflight[it.ID] && s.capacity() && !s.paused
+			if ok {
+				s.inflight[it.ID] = true
+			}
+			s.mu.Unlock()
+			if ok {
+				it := it
+				s.start(ctx, it.ID, RunSpec{Agent: a.Agent, Item: it.ID, Mode: a.Mode, Task: buildTask(it, a, s.Cfg)}, &it)
+			}
+		}
+	}
+}
+
+func (s *Sched) start(ctx context.Context, key string, spec RunSpec, before *Item) {
+	s.mu.Lock()
+	s.runSeq++
+	id := fmt.Sprintf("r%04d", s.runSeq)
+	ri := &RunInfo{ID: id, Agent: spec.Agent, Item: spec.Item, Mode: spec.Mode, Start: time.Now().UTC(), Status: "running"}
+	s.running[id] = ri
+	s.mu.Unlock()
+
+	s.Hub.Emit(Event{Run: id, Agent: spec.Agent, Item: spec.Item, Kind: "run_start", Text: spec.Mode, Detail: clip(spec.Task, 1200)})
+	s.wg.Add(1)
+	go func() {
+		defer s.wg.Done()
+		rctx, cancel := context.WithTimeout(ctx, time.Duration(s.Cfg.RunTimeoutMinutes)*time.Minute)
+		defer cancel()
+		emit := func(e Event) {
+			s.Hub.Emit(e)
+			if e.Kind == "message" {
+				s.mu.Lock()
+				ri.Last = clip(e.Text, 160)
+				s.mu.Unlock()
+			}
+		}
+		res := s.Runner.Run(rctx, id, spec, emit)
+
+		status := "ok"
+		if !res.OK {
+			status = "failed"
+		}
+		s.mu.Lock()
+		ri.End, ri.Status, ri.Credits = time.Now().UTC(), status, res.Credits
+		s.credits += res.Credits
+		s.history = append(s.history, *ri)
+		if len(s.history) > 100 {
+			s.history = s.history[len(s.history)-100:]
+		}
+		delete(s.running, id)
+		over := s.Cfg.MaxCredits > 0 && s.credits >= s.Cfg.MaxCredits
+		s.mu.Unlock()
+		s.Hub.Emit(Event{Run: id, Agent: spec.Agent, Item: spec.Item, Kind: "run_end", Status: status, Text: clip(firstNonEmpty(res.Err, res.Final), 600), Credits: res.Credits})
+
+		if before != nil {
+			s.afterRun(*before, res)
+		} else if strings.HasPrefix(key, "goal:") {
+			s.afterGoal(strings.TrimPrefix(key, "goal:"), res)
+		}
+		s.mu.Lock()
+		delete(s.inflight, key)
+		s.mu.Unlock()
+		if over {
+			s.Pause(fmt.Sprintf("E6: credit budget %.1f reached (%.1f used)", s.Cfg.MaxCredits, s.credits))
+		}
+	}()
+}
+
+// afterRun diffs the item against its pre-run state, emits interaction events,
+// and escalates when the same item keeps failing to move.
+func (s *Sched) afterRun(before Item, res RunResult) {
+	after, err := readItem(s.Root, before.Path)
+	if err != nil {
+		return
+	}
+	s.emitInteractions(before, after)
+	if after.Status == "escalated" && before.Status != "escalated" {
+		s.Hub.Emit(Event{Item: after.ID, Kind: "escalation", Text: after.Escalation, Agent: after.Owner})
+	}
+	s.mu.Lock()
+	if !res.OK || after.Hash == before.Hash {
+		s.attempts[before.ID]++
+	} else {
+		s.attempts[before.ID] = 0
+	}
+	n := s.attempts[before.ID]
+	s.mu.Unlock()
+	if n >= s.Cfg.MaxAttempts && after.Status != "escalated" && after.Status != "done" {
+		s.escalate(after, fmt.Sprintf("E5: %d runs in a row made no progress. Last error: %s", n, firstNonEmpty(res.Err, "item unchanged")))
+	}
+}
+
+// afterGoal counts goal-planning runs that left the goal file at status new.
+func (s *Sched) afterGoal(rel string, res RunResult) {
+	b, err := os.ReadFile(filepath.Join(s.Root, rel))
+	if err != nil {
+		return
+	}
+	key := "goal:" + rel
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if frontMatter(string(b))["status"] != "new" {
+		s.attempts[key] = 0
+		return
+	}
+	s.attempts[key]++
+	if s.attempts[key] < s.Cfg.MaxAttempts {
+		return
+	}
+	s.attempts[key] = 0
+	t := setFrontMatter(string(b), "status", "stuck")
+	if writeAtomic(filepath.Join(s.Root, rel), []byte(t)) == nil {
+		s.Hub.Emit(Event{Kind: "escalation", Agent: poAgent, From: rel,
+			Text: fmt.Sprintf("E5: goal %s could not be planned after %d runs. Last error: %s", filepath.Base(rel), s.Cfg.MaxAttempts, firstNonEmpty(res.Err, "goal file unchanged"))})
+	}
+}
+
+var goalName = regexp.MustCompile(`^GOAL-[0-9-]+\.md$`)
+
+// RetryGoal puts a stuck goal back in the queue.
+func (s *Sched) RetryGoal(name string) error {
+	if !goalName.MatchString(name) {
+		return fmt.Errorf("bad goal name")
+	}
+	p := filepath.Join(s.Root, "docs", "backlog", "goals", name)
+	b, err := os.ReadFile(p)
+	if err != nil {
+		return err
+	}
+	if frontMatter(string(b))["status"] != "stuck" {
+		return fmt.Errorf("goal is not stuck")
+	}
+	return writeAtomic(p, []byte(setFrontMatter(string(b), "status", "new")))
+}
+
+func readItem(root, rel string) (Item, error) {
+	b, err := os.ReadFile(filepath.Join(root, rel))
+	if err != nil {
+		return Item{}, err
+	}
+	return parseItem(rel, b), nil
+}
+
+func (s *Sched) normRole(c string) string {
+	c = strings.ToLower(strings.Trim(strings.TrimSpace(c), "`*"))
+	if c == "user" || c == "you" {
+		return "user"
+	}
+	if s.Roles[c] {
+		return c
+	}
+	if s.Roles["swarm-"+c] {
+		return "swarm-" + c
+	}
+	return c
+}
+
+func rowSet(rows []Row) map[string]bool {
+	m := map[string]bool{}
+	for _, r := range rows {
+		m[strings.Join(r, "|")] = true
+	}
+	return m
+}
+
+func (s *Sched) emitInteractions(before, after Item) {
+	seen := rowSet(before.Handoffs)
+	for _, r := range after.Handoffs {
+		if seen[strings.Join(r, "|")] || len(r) < 5 {
+			continue
+		}
+		s.Hub.Emit(Event{Item: after.ID, Kind: "handoff", From: s.normRole(r[1]), To: s.normRole(r[2]), Text: r[3], Detail: r[4]})
+	}
+	prev := map[string]Row{}
+	for _, q := range before.Questions {
+		if len(q) > 0 {
+			prev[q[0]] = q
+		}
+	}
+	for _, q := range after.Questions {
+		if len(q) < 6 {
+			continue
+		}
+		old, existed := prev[q[0]]
+		if !existed {
+			s.Hub.Emit(Event{Item: after.ID, Kind: "question", From: s.normRole(q[1]), To: s.normRole(q[2]), Text: q[3]})
+		} else if len(old) >= 5 && old[4] == "" && q[4] != "" {
+			s.Hub.Emit(Event{Item: after.ID, Kind: "answer", From: s.normRole(q[2]), To: s.normRole(q[1]), Text: q[4]})
+		}
+	}
+}
+
+// escalate parks an item until the user answers it.
+func (s *Sched) escalate(it Item, reason string) {
+	p := filepath.Join(s.Root, it.Path)
+	b, err := os.ReadFile(p)
+	if err != nil {
+		return
+	}
+	t := setFrontMatter(string(b), "status", "escalated")
+	t = setFrontMatter(t, "escalation", `"`+strings.ReplaceAll(cell(reason), `"`, "'")+`"`)
+	if writeAtomic(p, []byte(t)) != nil {
+		return
+	}
+	s.mu.Lock()
+	s.attempts[it.ID] = 0
+	s.mu.Unlock()
+	s.Hub.Emit(Event{Item: it.ID, Kind: "escalation", Text: reason, Agent: it.Owner})
+}
+
+var ErrBusy = fmt.Errorf("item has a run in progress")
+
+// Answer records the user's reply on an escalated item and hands it to the PO.
+func (s *Sched) Answer(id, text string) error {
+	items, err := loadItems(s.Root)
+	if err != nil {
+		return err
+	}
+	for _, it := range items {
+		if it.ID != id {
+			continue
+		}
+		s.mu.Lock()
+		busy := s.inflight[id]
+		s.mu.Unlock()
+		if busy {
+			return ErrBusy
+		}
+		if it.Status != "escalated" {
+			return fmt.Errorf("item %s is not escalated", id)
+		}
+		p := filepath.Join(s.Root, it.Path)
+		b, err := os.ReadFile(p)
+		if err != nil {
+			return err
+		}
+		t, err := appendRow(string(b), "Handoff log", time.Now().Format("2006-01-02"), "user", poAgent, "Answered escalation", text)
+		if err != nil {
+			return err
+		}
+		t = setFrontMatter(t, "status", "ready")
+		t = setFrontMatter(t, "owner", poAgent)
+		t = setFrontMatter(t, "escalation", `""`)
+		if err := writeAtomic(p, []byte(t)); err != nil {
+			return err
+		}
+		s.mu.Lock()
+		s.attempts[id] = 0
+		s.mu.Unlock()
+		s.Hub.Emit(Event{Item: id, Kind: "answer", From: "user", To: poAgent, Text: text})
+		return nil
+	}
+	return fmt.Errorf("no item %s", id)
+}
+
+func pendingGoals(root string) []string {
+	m, _ := filepath.Glob(filepath.Join(root, "docs", "backlog", "goals", "GOAL-*.md"))
+	sort.Strings(m)
+	var out []string
+	for _, p := range m {
+		b, err := os.ReadFile(p)
+		if err != nil {
+			continue
+		}
+		if frontMatter(string(b))["status"] == "new" {
+			rel, _ := filepath.Rel(root, p)
+			out = append(out, rel)
+		}
+	}
+	return out
+}
+
+// AddGoal stores a new goal for the PO to plan.
+func (s *Sched) AddGoal(text string) (string, error) {
+	text = strings.TrimSpace(text)
+	if text == "" || len(text) > 20000 {
+		return "", fmt.Errorf("goal must be 1-20000 characters")
+	}
+	dir := filepath.Join(s.Root, "docs", "backlog", "goals")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return "", err
+	}
+	name := "GOAL-" + time.Now().UTC().Format("20060102-150405") + ".md"
+	body := "---\nstatus: new            # new | planned\nitems: []\n---\n\n" + text + "\n"
+	if err := writeAtomic(filepath.Join(dir, name), []byte(body)); err != nil {
+		return "", err
+	}
+	s.Hub.Emit(Event{Kind: "system", Text: "goal added: " + name, Detail: clip(text, 600), From: "user", To: poAgent})
+	return name, nil
+}

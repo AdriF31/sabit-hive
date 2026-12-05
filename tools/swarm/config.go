@@ -1,0 +1,55 @@
+package main
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+)
+
+// Config is read from swarm.config.json at the repository root. Missing file or
+// fields fall back to the defaults below.
+type Config struct {
+	// Autonomy "full": the PO approves on the user's behalf and only urgent
+	// cases (E1-E7 in .agents/docs/autonomy.md) reach the user.
+	// "gated": every approval also waits for the user.
+	Autonomy          string  `json:"autonomy"`
+	MaxAttempts       int     `json:"maxAttempts"`
+	Parallel          int     `json:"parallel"`
+	MaxCredits        float64 `json:"maxCredits"`
+	PollSeconds       int     `json:"pollSeconds"`
+	RunTimeoutMinutes int     `json:"runTimeoutMinutes"`
+}
+
+func defaultConfig() Config {
+	return Config{Autonomy: "full", MaxAttempts: 3, Parallel: 1, PollSeconds: 5, RunTimeoutMinutes: 45}
+}
+
+func loadConfig(root string) (Config, error) {
+	c := defaultConfig()
+	b, err := os.ReadFile(filepath.Join(root, "swarm.config.json"))
+	if os.IsNotExist(err) {
+		return c, nil
+	}
+	if err != nil {
+		return c, err
+	}
+	if err := json.Unmarshal(b, &c); err != nil {
+		return c, err
+	}
+	if c.Autonomy != "full" && c.Autonomy != "gated" {
+		c.Autonomy = "full"
+	}
+	if c.MaxAttempts < 1 {
+		c.MaxAttempts = 3
+	}
+	if c.Parallel < 1 {
+		c.Parallel = 1
+	}
+	if c.PollSeconds < 1 {
+		c.PollSeconds = 5
+	}
+	if c.RunTimeoutMinutes < 1 {
+		c.RunTimeoutMinutes = 45
+	}
+	return c, nil
+}

@@ -1,0 +1,16 @@
+extends: ["spectral:oas"]
+rules:
+  operation-operationId: error
+  operation-tags: error
+  operation-description: off
+  info-description: warn
+  info-contact: off
+  info-license: off
+  oas3-api-servers: error
+  x-requirement-required:
+    description: Every operation must reference a requirement
+    severity: error
+    given: "$.paths[*][get,put,post,patch,delete]"
+    then:
+      field: x-requirement
+      function: truthy

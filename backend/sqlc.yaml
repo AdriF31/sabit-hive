@@ -1,0 +1,10 @@
+version: "2"
+sql:
+  - engine: postgresql
+    schema: db/migrations
+    queries: db/queries
+    gen:
+      go:
+        package: store
+        out: internal/store # TBD-important: one sqlc block per module (out: internal/<module>/store) once modules exist
+        sql_package: pgx/v5

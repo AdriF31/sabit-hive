@@ -1,0 +1,8 @@
+{
+  "autonomy": "full",
+  "maxAttempts": 3,
+  "parallel": 1,
+  "maxCredits": 0,
+  "pollSeconds": 5,
+  "runTimeoutMinutes": 45
+}

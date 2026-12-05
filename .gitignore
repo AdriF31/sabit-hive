@@ -1,0 +1,15 @@
+.env
+*.local
+.DS_Store
+node_modules/
+.svelte-kit/
+build/
+coverage/
+backend/bin/
+docs/design/mockups/**/screenshots/*.tmp.png
+.env.*
+!.env.example
+!.env.prod.example
+
+# swarm runtime (event log, not source)
+.swarm/

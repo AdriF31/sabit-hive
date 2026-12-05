@@ -1,0 +1,15 @@
+/*
+ * Design tokens for Tailwind v4. Single source of values: DESIGN.md.
+ * Fill this in during the `mockup` workflow. Components use the generated utilities
+ * (bg-surface, text-muted, rounded-md, ...), never literal colors or arbitrary values like text-[#123].
+ *
+ * Token names to define (values come from DESIGN.md):
+ *   --color-bg, --color-surface, --color-text, --color-text-muted, --color-border,
+ *   --color-accent, --color-accent-contrast, --color-danger, --color-success
+ *   --font-body, --font-display
+ *   --radius-sm, --radius-md
+ * Tailwind's default palette is disabled by clearing it first, so unapproved colors cannot be used.
+ */
+@theme {
+	--color-*: initial;
+}

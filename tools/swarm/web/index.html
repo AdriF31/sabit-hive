@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Sabit Hive</title>
+<link rel="icon" href="data:,">
+<link rel="preload" href="fonts/plus-jakarta-sans-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <div class="bar">
+    <h1>Sabit <span class="hive">Hive</span></h1>
+    <span id="run-state" class="pill" role="status">Connecting</span>
+    <span id="autonomy" class="meta"></span>
+    <span id="credits" class="meta"></span>
+    <span class="spacer"></span>
+    <button id="toggle-run" type="button" hidden>Pause</button>
+    <button id="new-goal" type="button" class="primary" hidden>New goal</button>
+  </div>
+  <ol id="rail" class="rail" aria-label="Items per stage"></ol>
+</header>
+
+<section id="alerts" aria-live="assertive"></section>
+
+<div class="layout">
+  <aside aria-labelledby="agents-h">
+    <h2 id="agents-h">Agents</h2>
+    <ul id="agents" class="agents"></ul>
+  </aside>
+
+  <main>
+    <div class="tabs" role="tablist" aria-label="Views">
+      <button role="tab" id="t-feed" aria-controls="p-feed" aria-selected="true">Feed</button>
+      <button role="tab" id="t-board" aria-controls="p-board" aria-selected="false" tabindex="-1">Items</button>
+      <button role="tab" id="t-graph" aria-controls="p-graph" aria-selected="false" tabindex="-1">Interactions</button>
+      <button role="tab" id="t-dec" aria-controls="p-dec" aria-selected="false" tabindex="-1">Decisions</button>
+    </div>
+
+    <section id="p-feed" role="tabpanel" aria-labelledby="t-feed">
+      <div class="filters">
+        <span class="pair"><label for="f-agent">Agent</label>
+        <select id="f-agent"><option value="">All</option></select></span>
+        <span class="pair"><label for="f-item">Item</label>
+        <select id="f-item"><option value="">All</option></select></span>
+        <span class="pair"><label for="f-run">Run</label>
+        <input id="f-run" type="text" size="7" autocomplete="off"></span>
+        <label class="check"><input id="f-tools" type="checkbox"> Tool calls</label>
+        <label class="check"><input id="f-follow" type="checkbox" checked> Follow</label>
+      </div>
+      <ol id="feed" class="feed" aria-label="Events"></ol>
+      <p id="feed-empty" class="empty" hidden></p>
+    </section>
+
+    <section id="p-board" role="tabpanel" aria-labelledby="t-board" hidden>
+      <ol id="board" class="items"></ol>
+      <p id="board-empty" class="empty" hidden>No items. Add a goal.</p>
+    </section>
+
+    <section id="p-graph" role="tabpanel" aria-labelledby="t-graph" hidden>
+      <svg id="graph" viewBox="0 0 640 460" role="img" aria-label="Handoffs, questions and answers between agents"></svg>
+      <p id="graph-empty" class="empty" hidden>No interactions yet.</p>
+      <p class="legend">Solid handoff, dashed question, dotted answer. Line width is count.</p>
+      <table class="inter">
+        <caption>Latest 15</caption>
+        <thead><tr><th scope="col">Time</th><th scope="col">From</th><th scope="col">To</th><th scope="col">Type</th><th scope="col">Item</th><th scope="col">Note</th></tr></thead>
+        <tbody id="inter"></tbody>
+      </table>
+    </section>
+
+    <section id="p-dec" role="tabpanel" aria-labelledby="t-dec" hidden>
+      <ul id="decisions" class="decisions"></ul>
+      <p id="dec-empty" class="empty" hidden>No decisions yet.</p>
+      <p id="dec-note" class="legend" hidden>To reverse a decision, add a goal.</p>
+    </section>
+  </main>
+</div>
+
+<dialog id="goal-dialog" aria-labelledby="goal-l">
+  <form method="dialog" id="goal-form">
+    <label id="goal-l" for="goal-text" class="dlg-title">New goal</label>
+    <textarea id="goal-text" rows="8" required maxlength="20000"></textarea>
+    <p id="goal-err" class="err" role="alert"></p>
+    <div class="row">
+      <button type="button" id="goal-cancel">Cancel</button>
+      <button type="submit" class="primary">Add goal</button>
+    </div>
+  </form>
+</dialog>
+<script src="app.js"></script>
+</body>
+</html>

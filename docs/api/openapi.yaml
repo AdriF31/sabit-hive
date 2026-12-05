@@ -1,0 +1,70 @@
+openapi: 3.1.0
+info:
+  title: <PROJECT> API
+  version: 0.1.0
+  description: |
+    Source of truth for the HTTP contract. Change this file first, then the code.
+
+    Conventions (define once, apply everywhere):
+    - Base path `/v1`. JSON only.
+    - Errors use `application/problem+json` (`Problem` schema).
+    - Every operation carries `x-requirement: REQ-###`.
+servers:
+  - url: http://localhost:8080
+    description: Local
+tags:
+  - name: system
+    description: Liveness and metadata
+paths:
+  /v1/health:
+    get:
+      operationId: getHealth
+      summary: Liveness probe
+      tags: [system]
+      x-requirement: REQ-000
+      responses:
+        "200":
+          description: Service is up
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Health"
+              example:
+                status: ok
+        "500":
+          $ref: "#/components/responses/Problem"
+components:
+  schemas:
+    Health:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+          enum: [ok]
+    Problem:
+      type: object
+      description: RFC 9457 problem details
+      required: [type, title, status]
+      properties:
+        type:
+          type: string
+          format: uri-reference
+          example: about:blank
+        title:
+          type: string
+          example: Internal Server Error
+        status:
+          type: integer
+          example: 500
+        detail:
+          type: string
+        instance:
+          type: string
+  responses:
+    Problem:
+      description: Error
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"

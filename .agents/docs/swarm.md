@@ -1,0 +1,85 @@
+# Sabit Hive (the agent swarm)
+
+Eight Kiro agents in `.kiro/agents/`, one per role, run by a small scheduler (`tools/swarm`) that also serves a web monitor. The scheduler is plain Go with no model calls: it reads the backlog, starts the agent that owns the next step as its own `kiro-cli chat` process, and records everything that happens. The user gives goals and answers urgent escalations. Nothing else needs them. See `autonomy.md`.
+
+## Roles
+
+| Agent | Owns (writes only here) | Workflow |
+|---|---|---|
+| `swarm-po` | `docs/backlog/**`, `docs/decisions/**`, `CONTEXT.md`. Approves stages for the user: may flip the `status` line of a REQ, ADR or mockup `notes.md` it reviewed. Writes no code. | `workflow.md`, `autonomy.md` |
+| `swarm-ba` | `docs/requirements/**`, `CONTEXT.md` | `01-spec` |
+| `swarm-ux` | `DESIGN.md`, `docs/design/**`, `frontend/src/lib/shared/ui/tokens.css` | `mockup` |
+| `swarm-architect` | `docs/api/**`, `docs/database/**`, `docs/diagrams/**`, `docs/adr/**`, `backend/db/migrations/**` | `02-backend` steps 1-6 |
+| `swarm-backend` | `backend/**` except migrations | `02-backend` steps 7-11 |
+| `swarm-frontend` | `frontend/**` except `schema.d.ts` | `03-frontend` |
+| `swarm-qa` | `docs/backlog/reports/**`, test files. Never fixes product code. | `04-verify` |
+| `swarm-tech-writer` | `docs/user/**` | `05-user-docs` |
+
+Every agent also edits its own backlog item. Writes outside the table are denied by the agent's permission rules.
+
+## Backlog item lifecycle
+
+`docs/backlog/BL-###-slug.md` (from `_template.md`) is the only channel between agents. Three fields drive the scheduler:
+
+- `stage`: `spec` → `mockup` → `api` → `build` → `verify` → `uat` → `userdocs` → `done`
+- `owner`: the agent that acts next
+- `status`: `ready` (owner acts), `in-progress`, `blocked` (open question, PO routes it), `needs-review` (PO approves for the user), `escalated` (waits for the user), `done`
+
+```
+spec ─ba─▶ review ─po─▶ mockup ─ux─▶ review ─po─▶ api ─architect─▶ build ─backend─▶ ─frontend─▶
+verify ─qa─▶ uat review ─po─▶ userdocs ─tech-writer─▶ review ─po─▶ done
+```
+
+`mockup` is skipped when the REQ waives mockups. `verify` failing sends the item back to the stage that owns the cause.
+
+## What the scheduler does each tick
+
+1. `ready` or `in-progress`: start the `owner` agent.
+2. `blocked`: start `swarm-po` to answer or route the open questions.
+3. `needs-review`: start `swarm-po` to approve or reject. (In `gated` mode: escalate instead.)
+4. `escalated`: wait. It stays until the user replies in the monitor.
+5. After each run it compares the item with its state before. New handoff rows, questions and answers become interaction events. Three runs in a row with no change or a failure escalate as E5.
+6. A new goal (from the monitor) is planned by `swarm-po` into backlog items.
+
+Settings are in `swarm.config.json`: `autonomy` (`full` or `gated`), `maxAttempts`, `parallel`, `maxCredits` (0 = no cap; the swarm pauses with E6 when reached), `pollSeconds`, `runTimeoutMinutes`.
+
+## Monitor
+
+The monitor is branded Sabit Hive. Identifiers keep the `swarm` name: agent ids, `tools/swarm/`, `swarm.config.json`, `.swarm/`.
+
+```bash
+make hive            # agents + monitor at http://127.0.0.1:7777
+make hive-monitor    # monitor only, starts no agents
+```
+
+- **Agents:** who is running what, and the last thing they said.
+- **Feed:** every message, tool call, tool result, handoff, question and answer, live. Filter by agent, item or run. Tool calls are off by default.
+- **Board:** backlog items by stage, with handoffs and questions.
+- **Interactions:** who handed to or asked whom, from the handoff and question rows, plus the latest list.
+- **Decisions:** records in `docs/decisions/`, with assumptions flagged.
+- **Escalations:** a red banner with a reply box. **New goal** and **Pause** are in the header.
+
+Design direction and the antislop report are in `tools/swarm/DESIGN.md` and `tools/swarm/ANTISLOP-REPORT.md`.
+
+Security: it listens on loopback only. To expose it, set `SWARM_TOKEN` and `--addr 0.0.0.0:7777` (the server refuses a non-loopback address without a token), and put TLS in front. Every write needs an `X-Swarm` header and the Host header is checked on loopback. Agent output is shown as text only. Events are stored in `.swarm/events.jsonl` (not committed).
+
+## Handoff protocol
+
+1. Start: read the backlog item, its last handoff row, and the artifacts it links. Nothing else is guaranteed to be in context.
+2. Work inside your table row.
+3. Finish: append one handoff row, link artifacts, set `stage`, `owner`, `status`.
+4. Need another role: add a `Questions` row, set `status: blocked`, stop.
+5. Need the user (E1-E7 only): `status: escalated` with the reason code.
+
+## Verification
+
+- `swarm-qa` runs `make verify STRICT=1` itself. A developer's pasted output is not accepted.
+- `make trace-check` fails when a requirement is not linked to its mockups, `operationId`s and tests.
+- `make backlog` lists items. `make hive-test` tests the scheduler against a fake `kiro-cli` and uses no credits.
+
+## Limits
+
+- Runs are sequential by default (`parallel: 1`). With `parallel > 1` different items run at once in the same working tree; concurrent git operations can collide, so use it only for items that touch different areas.
+- Agents have no memory between runs. The backlog item is the memory.
+- Each run spends credits. Set `maxCredits` for unattended runs.
+- Autonomy removes the user's approvals, not the checks: the PO reviews the artifacts and QA verifies independently. Review `docs/decisions/` for assumptions the team made.

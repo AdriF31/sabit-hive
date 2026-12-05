@@ -1,0 +1,102 @@
+# UAT / production. The dev stack stays in docker-compose.yml and is not used here.
+# Run through `make prod-*` (see scripts/compose-prod.sh), with ENV_FILE=.env.uat or .env.prod.
+#
+# The database is external by default (DATABASE_URL in the env file). For a single-host UAT you can
+# add the bundled database: `--profile bundled-db` (make prod-up WITH_DB=1). It is never published.
+# The SvelteKit app is optional: `--profile web` (make prod-up WITH_WEB=1).
+name: ${COMPOSE_PROJECT:-app-prod}
+
+services:
+  api:
+    build:
+      context: ./backend
+      target: api
+    image: ${API_IMAGE:-app-api}:${API_TAG:-latest}
+    environment:
+      APP_ENV: ${APP_ENV:-prod}
+      PORT: "8080"
+      DATABASE_URL: ${DATABASE_URL:?DATABASE_URL is required}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      GOOGLE_REDIRECT_URL: ${GOOGLE_REDIRECT_URL:-}
+      ADMIN_USERNAME: ${ADMIN_USERNAME:-}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+    # Loopback by default: put a reverse proxy (TLS) in front. Set API_BIND=0.0.0.0 to expose directly.
+    ports:
+      - "${API_BIND:-127.0.0.1}:${API_PORT:-8080}:8080"
+    healthcheck:
+      test: ["CMD", "/api", "healthcheck"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "5" }
+
+  web:
+    profiles: ["web"]
+    build:
+      context: ./frontend
+      target: web
+    image: ${WEB_IMAGE:-app-web}:${WEB_TAG:-latest}
+    environment:
+      NODE_ENV: production
+      PORT: "3000"
+      HOST: 0.0.0.0
+      # Public URL users type in the browser, exactly (scheme + host + port). Required by SvelteKit for form POSTs.
+      ORIGIN: ${ORIGIN:-http://localhost:3000}
+      # URL the browser uses for the API. Empty means same origin (reverse proxy routes /v1 to the API).
+      PUBLIC_API_BASE_URL: ${PUBLIC_API_BASE_URL:-}
+      # URL the web container uses for server-side calls (SSR, load functions) over the compose network.
+      API_INTERNAL_URL: http://api:8080
+    ports:
+      - "${WEB_BIND:-127.0.0.1}:${WEB_PORT:-3000}:3000"
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "/nodejs/bin/node", "-e", "fetch('http://127.0.0.1:3000/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "5" }
+
+  migrate:
+    profiles: ["tools"]
+    build:
+      context: ./backend
+      target: migrate
+    image: ${API_IMAGE:-app-api}-migrate:${API_TAG:-latest}
+    environment:
+      GOOSE_DBSTRING: ${DATABASE_URL:?DATABASE_URL is required}
+
+  db:
+    profiles: ["bundled-db"]
+    image: postgres:17
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
+      POSTGRES_DB: ${POSTGRES_DB:?}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+volumes:
+  pgdata:

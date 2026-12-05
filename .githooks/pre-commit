@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+set -e
+gofmt -l backend | (! grep .) || { echo "gofmt needed"; exit 1; }
+(cd frontend && npx prettier --check . >/dev/null) || { echo "prettier needed: cd frontend && npm run format"; exit 1; }
