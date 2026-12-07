@@ -67,6 +67,19 @@ Settings live in `~/.config/sabit-hive/env` (created on install; restart after e
 
 On Linux the service stops at logout unless lingering is on: `sudo loginctl enable-linger $USER`. The install prints this when it applies. The macOS branch has not been run on a Mac.
 
+## Put it behind nginx with a login
+
+`infra/nginx/hive.sabitcommunity.org.conf` serves the monitor at a domain over HTTPS with HTTP basic auth, in front of the hive on `127.0.0.1:7777`. The install steps are at the top of the file. In short:
+
+```bash
+sudo infra/nginx/htpasswd.sh <username>   # asks for a password (12+ characters), stores only its hash in /etc/nginx/hive.htpasswd
+sudo certbot certonly --webroot -w /var/www/certbot -d hive.sabitcommunity.org
+sudo cp infra/nginx/hive.sabitcommunity.org.conf /etc/nginx/sites-available/hive.sabitcommunity.org
+sudo ln -s ../sites-available/hive.sabitcommunity.org /etc/nginx/sites-enabled/ && sudo nginx -t && sudo systemctl reload nginx
+```
+
+Run `htpasswd.sh` again with another name to add a user, or with the same name to change the password. The config sends `Host: 127.0.0.1:7777` upstream because the hive refuses other host names, and turns buffering off so the live feed arrives as it happens. Anyone who logs in can start agents that run shell commands as you, so use a long password and keep the hive itself on loopback.
+
 Other ways to run it:
 
 | Command | Does |
