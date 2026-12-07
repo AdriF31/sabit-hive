@@ -235,6 +235,11 @@ function renderAlerts() {
   const out = [];
   const info = projects.find((p) => p.name === cur);
   const setup = info ? info.setup : "";
+  const kiro = projectsMeta.kiro;
+  if (kiro && !kiro.ok) {
+    out.push(h("div", { class: "alert", role: "alert", "data-key": "kiro:" + kiro.message },
+      h("strong", {}, "Agents are on hold"), kiro.message));
+  }
   if (setup === "running") {
     out.push(h("div", { class: "alert warn", role: "status", "data-key": "setup:running" },
       h("strong", {}, `Setting up ${cur}`), "Installing dependencies and creating the database. Agents start when this finishes."));

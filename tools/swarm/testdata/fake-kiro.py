@@ -4,6 +4,10 @@ named in the task, then prints a stream-json run."""
 import json, re, sys, os
 
 args = sys.argv[1:]
+if args[:1] == ["--version"]:
+    print("kiro-cli 3.0.0 (fake)"); sys.exit(0)
+if args[:2] == ["chat", "--help"]:
+    print("Usage: kiro-cli chat [OPTIONS]\n      --output-format <FORMAT>\n      --trust-workspace"); sys.exit(0)
 agent = args[args.index("--agent") + 1]
 task = args[-1]
 m = re.search(r"docs/backlog/BL-[^ ]+\.md", task)

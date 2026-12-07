@@ -104,6 +104,8 @@ type Sched struct {
 	Hub    *Hub
 	Runner Runner
 	Roles  map[string]bool
+	// Gate, when set, returns a reason to hold all runs (for example an unusable kiro-cli).
+	Gate func() string
 
 	mu          sync.Mutex
 	inflight    map[string]bool
@@ -168,6 +170,9 @@ func (s *Sched) Tick(ctx context.Context) {
 		return
 	}
 	s.mu.Unlock()
+	if s.Gate != nil && s.Gate() != "" {
+		return
+	}
 
 	if goals := pendingGoals(s.Root); len(goals) > 0 {
 		for _, g := range goals {

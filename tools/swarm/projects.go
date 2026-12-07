@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io/fs"
+	"log"
 	"net"
 	"os"
 	"os/exec"
@@ -73,12 +74,43 @@ type Manager struct {
 	NewRunner func(root string) Runner
 	// Setup prepares a new project (dependencies, shared database). Replaceable in tests.
 	Setup func(p *Project) error
+	// CheckKiro tests the installed kiro-cli. Replaceable in tests.
+	CheckKiro func() KiroStatus
 	// DropDB removes the project's database and role. Replaceable in tests.
 	DropDB func(p *Project) error
 
 	ctx      context.Context
 	mu       sync.Mutex
 	projects map[string]*Project
+
+	kmu    sync.Mutex
+	kiro   KiroStatus
+	kiroAt time.Time
+}
+
+// Kiro returns the kiro-cli status, re-checked at most every 30 seconds so that
+// updating the CLI takes effect without restarting the hive.
+func (m *Manager) Kiro() KiroStatus {
+	if m.NoRun || m.CheckKiro == nil {
+		return KiroStatus{OK: true}
+	}
+	m.kmu.Lock()
+	defer m.kmu.Unlock()
+	if time.Since(m.kiroAt) > 30*time.Second {
+		was := m.kiro
+		m.kiro, m.kiroAt = m.CheckKiro(), time.Now()
+		if !m.kiro.OK && m.kiro.Message != was.Message {
+			log.Printf("kiro-cli: %s", m.kiro.Message)
+		}
+	}
+	return m.kiro
+}
+
+func (m *Manager) gate() string {
+	if s := m.Kiro(); !s.OK {
+		return s.Message
+	}
+	return ""
 }
 
 func newManager(ctx context.Context, hive string, cfg Config, noRun bool) *Manager {
@@ -89,6 +121,7 @@ func newManager(ctx context.Context, hive string, cfg Config, noRun bool) *Manag
 		NewRunner: func(root string) Runner { return newKiroRunner(root) },
 		Setup:     defaultSetup,
 		DropDB:    defaultDropDB,
+		CheckKiro: func() KiroStatus { return checkKiro(kiroBin()) },
 		projects:  map[string]*Project{},
 	}
 }
@@ -170,7 +203,9 @@ func (m *Manager) build(root string) (*Project, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Project{Name: meta.Name, Root: root, Meta: meta, S: newSched(root, cfg, hub, m.NewRunner(root))}, nil
+	s := newSched(root, cfg, hub, m.NewRunner(root))
+	s.Gate = m.gate
+	return &Project{Name: meta.Name, Root: root, Meta: meta, S: s}, nil
 }
 
 func (m *Manager) Get(name string) *Project {

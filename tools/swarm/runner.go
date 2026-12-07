@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"strings"
+	"time"
 )
 
 type RunSpec struct {
@@ -35,12 +36,49 @@ type KiroRunner struct {
 	Root string
 }
 
-func newKiroRunner(root string) *KiroRunner {
-	bin := os.Getenv("SWARM_KIRO_BIN")
-	if bin == "" {
-		bin = "kiro-cli"
+func kiroBin() string {
+	if bin := os.Getenv("SWARM_KIRO_BIN"); bin != "" {
+		return bin
 	}
-	return &KiroRunner{Bin: bin, Root: root}
+	return "kiro-cli"
+}
+
+func newKiroRunner(root string) *KiroRunner {
+	return &KiroRunner{Bin: kiroBin(), Root: root}
+}
+
+// KiroStatus says whether the installed kiro-cli can run the agents.
+type KiroStatus struct {
+	OK      bool   `json:"ok"`
+	Version string `json:"version"`
+	Message string `json:"message,omitempty"`
+}
+
+// checkKiro runs the binary's --version and chat --help. The runner needs the flags
+// --output-format and --trust-workspace, which older versions (2.x) do not have.
+func checkKiro(bin string) KiroStatus {
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	vb, _ := exec.CommandContext(ctx, bin, "--version").Output()
+	st := KiroStatus{Version: strings.TrimSpace(string(vb))}
+	help, err := exec.CommandContext(ctx, bin, "chat", "--help").CombinedOutput()
+	if err != nil && len(help) == 0 {
+		st.Message = fmt.Sprintf("cannot run %s: %v. Install Kiro CLI and log in with kiro-cli login", bin, err)
+		return st
+	}
+	var missing []string
+	for _, f := range []string{"--output-format", "--trust-workspace"} {
+		if !strings.Contains(string(help), f) {
+			missing = append(missing, f)
+		}
+	}
+	if len(missing) > 0 {
+		v := firstNonEmpty(st.Version, bin)
+		st.Message = fmt.Sprintf("%s does not support %s, which Sabit Hive needs (Kiro CLI 3.x). Update it with: kiro-cli update. Agents resume by themselves once it is updated", v, strings.Join(missing, " and "))
+		return st
+	}
+	st.OK = true
+	return st
 }
 
 func (k *KiroRunner) Run(ctx context.Context, runID string, spec RunSpec, emit func(Event)) RunResult {
@@ -66,8 +104,11 @@ func (k *KiroRunner) Run(ctx context.Context, runID string, spec RunSpec, emit f
 		res.Err = "run timed out or was cancelled"
 	} else if werr != nil {
 		res.OK = false
-		if res.Err == "" {
-			res.Err = fmt.Sprintf("%v: %s", werr, strings.TrimSpace(lastLines(stderr.String(), 6)))
+		// What the process said on stderr is the real reason; "stream ended" only describes the symptom.
+		if detail := strings.TrimSpace(lastLines(stderr.String(), 6)); detail != "" {
+			res.Err = fmt.Sprintf("%v: %s", werr, detail)
+		} else if res.Err == "" {
+			res.Err = werr.Error()
 		}
 	}
 	return res

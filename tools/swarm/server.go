@@ -160,7 +160,7 @@ func (v *Server) Handler() http.Handler {
 
 	mux.HandleFunc("GET /api/projects", func(w http.ResponseWriter, r *http.Request) {
 		_, err := os.Stat(v.M.Dir)
-		writeJSON(w, map[string]any{"dir": v.M.Dir, "dirExists": err == nil, "monitorOnly": v.NoRun, "projects": v.M.Info()})
+		writeJSON(w, map[string]any{"dir": v.M.Dir, "dirExists": err == nil, "monitorOnly": v.NoRun, "kiro": v.M.Kiro(), "projects": v.M.Info()})
 	})
 	mux.HandleFunc("POST /api/projects", func(w http.ResponseWriter, r *http.Request) {
 		var in struct{ Name string }
