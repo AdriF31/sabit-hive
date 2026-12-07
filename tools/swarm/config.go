@@ -20,14 +20,15 @@ type Config struct {
 	RunTimeoutMinutes int     `json:"runTimeoutMinutes"`
 
 	// Hive-level only (ignored in a project's own swarm.config.json).
-	// ProjectsDir is where every project lives, one folder each.
+	// ProjectsDir is where every project lives, one folder each. "~" is the home
+	// directory; any other relative path is relative to the Sabit Hive repository.
 	// MaxCreditsTotal caps credits across all projects (0 = no cap).
 	ProjectsDir     string  `json:"projectsDir,omitempty"`
 	MaxCreditsTotal float64 `json:"maxCreditsTotal,omitempty"`
 }
 
 func defaultConfig() Config {
-	return Config{Autonomy: "full", MaxAttempts: 3, Parallel: 1, PollSeconds: 5, RunTimeoutMinutes: 45, ProjectsDir: "/projects"}
+	return Config{Autonomy: "full", MaxAttempts: 3, Parallel: 1, PollSeconds: 5, RunTimeoutMinutes: 45, ProjectsDir: "~/sabit-hive-project"}
 }
 
 func loadConfig(root string) (Config, error) {
@@ -58,7 +59,7 @@ func loadConfig(root string) (Config, error) {
 		c.RunTimeoutMinutes = 45
 	}
 	if c.ProjectsDir == "" {
-		c.ProjectsDir = "/projects"
+		c.ProjectsDir = "~/sabit-hive-project"
 	}
 	return c, nil
 }

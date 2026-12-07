@@ -1,6 +1,6 @@
 # Projects
 
-Sabit Hive runs many projects from one monitor. Each project is its own copy of the application template in `<projectsDir>/<name>` (default `/projects/<name>`). Goals, backlog, decisions, agents' runs, events, credits and git history are per project. Nothing is shared except the agent definitions and one Postgres server.
+Sabit Hive runs many projects from one monitor. Each project is its own copy of the application template in `<projectsDir>/<name>` (default `~/sabit-hive-project/<name>`, outside the repository, so updating or rebuilding the hive and its background service never touches your projects). Goals, backlog, decisions, agents' runs, events, credits and git history are per project. Nothing is shared except the agent definitions and one Postgres server.
 
 ## Create one
 
@@ -13,7 +13,7 @@ Monitor header, **New project**, then a name (3-32 characters: lowercase letters
 5. Runs `git init` and a first commit.
 6. Pauses the project and runs `make setup` then `make db-up` in it. When both pass it resumes. If one fails, the project stays paused with a **Retry setup** button and the output in the feed.
 
-`/projects` must exist and be writable by the user running the scheduler. Change the location with `projectsDir` in `swarm.config.json`.
+The hive creates the directory when it starts. Change the location with `projectsDir` in `swarm.config.json`: `~` is your home directory, an absolute path is used as given, and any other relative path is relative to the Sabit Hive repository.
 
 ## Shared Postgres
 
@@ -32,7 +32,7 @@ The scheduler refuses to delete a folder that is not `<projectsDir>/<name>` hold
 
 ## Running a project's app
 
-Run `make dev` inside `/projects/<name>`. The API listens on `PORT` and the web app on `WEB_PORT`, so projects can run side by side. The ports are listed in the project's `README.md` and `swarm.project.json`.
+Run `make dev` inside `~/sabit-hive-project/<name>`. The API listens on `PORT` and the web app on `WEB_PORT`, so projects can run side by side. The ports are listed in the project's `README.md` and `swarm.project.json`.
 
 ## Sessions
 

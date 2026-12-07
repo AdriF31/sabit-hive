@@ -14,7 +14,7 @@ PROD := ENV_FILE=$(ENV_FILE) ./scripts/compose-prod.sh
 PROD_PROFILES := $(if $(WITH_DB),--profile bundled-db) $(if $(WITH_WEB),--profile web)
 
 .PHONY: prod-build prod-migrate prod-up prod-down prod-logs prod-ps help init setup dev dev-api dev-web db-up db-down migrate-up migrate-down migrate-new gen db-ddl db-ddl-check \
-        lint lint-api lint-web test test-api test-web docs-lint docs-serve mockups-index skills-update trace-check backlog hive hive-monitor hive-test verify
+        lint lint-api lint-web test test-api test-web docs-lint docs-serve mockups-index skills-update trace-check backlog hive hive-monitor hive-test hive-install hive-uninstall hive-start hive-stop hive-restart hive-status hive-logs verify
 
 help: ## List targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  %-16s %s\n",$$1,$$2}'
@@ -89,6 +89,20 @@ hive: ## Run Sabit Hive: the agent team and its monitor (http://127.0.0.1:7777).
 	cd tools/swarm && go run . --root ../..
 hive-monitor: ## Monitor only, starts no agents
 	cd tools/swarm && go run . --root ../.. --no-run
+hive-install: ## Run Sabit Hive as a background service (systemd user unit on Linux, launchd agent on macOS)
+	./scripts/hive-service.sh install
+hive-uninstall: ## Remove the background service
+	./scripts/hive-service.sh uninstall
+hive-start: ## Start the installed service
+	./scripts/hive-service.sh start
+hive-stop: ## Stop the installed service
+	./scripts/hive-service.sh stop
+hive-restart: ## Rebuild and restart the installed service (after git pull or editing its settings)
+	./scripts/hive-service.sh restart
+hive-status: ## Show the service state
+	./scripts/hive-service.sh status
+hive-logs: ## Follow the service log
+	./scripts/hive-service.sh logs
 hive-test: ## Test the scheduler and monitor (no credits used)
 	cd tools/swarm && go vet ./... && go test -race -count=1 ./...
 

@@ -748,3 +748,28 @@ func TestDropDBRunsEachStatementSeparately(t *testing.T) {
 		}
 	}
 }
+
+func TestProjectsDirResolution(t *testing.T) {
+	hive, home := t.TempDir(), t.TempDir()
+	t.Setenv("HOME", home)
+	cases := map[string]string{
+		"":                     filepath.Join(home, "sabit-hive-project"),
+		"~/sabit-hive-project": filepath.Join(home, "sabit-hive-project"),
+		"~/work/apps":          filepath.Join(home, "work", "apps"),
+		"~":                    home,
+		"projects":             filepath.Join(hive, "projects"),
+		"/var/lib/hive-prj":    "/var/lib/hive-prj",
+	}
+	for in, want := range cases {
+		cfg := defaultConfig()
+		if in != "" {
+			cfg.ProjectsDir = in
+		}
+		if got := newManager(context.Background(), hive, cfg, true).Dir; got != want {
+			t.Errorf("projectsDir %q: got %s want %s", in, got, want)
+		}
+	}
+	if d := defaultConfig().ProjectsDir; d != "~/sabit-hive-project" {
+		t.Errorf("default %q", d)
+	}
+}

@@ -14,7 +14,7 @@ goal ─▶ PO plans backlog items
                                      frontend            (signs off for you)
 ```
 
-0. You create a **project** in the monitor. It is a copy of the template in `/projects/<name>`, with its own backlog, git repo and ports. See `.agents/docs/projects.md`.
+0. You create a **project** in the monitor. It is a copy of the template in `~/sabit-hive-project/<name>`, with its own backlog, git repo and ports. See `.agents/docs/projects.md`.
 1. You add a **goal** to a project in the monitor.
 2. A small scheduler (plain Go, no model calls) reads `docs/backlog/` and starts the agent that owns the next step as its own `kiro-cli chat` process.
 3. Each agent reads its backlog item, does its part, appends a handoff row, and sets the item's `stage`, `owner` and `status`. The backlog file is the only channel between agents.
@@ -49,7 +49,23 @@ Write scopes are enforced by each agent's permission rules in `.kiro/agents/*.js
 make hive            # starts the team and the monitor
 ```
 
-Projects are created in `/projects` (change `projectsDir` in `swarm.config.json`). Open <http://127.0.0.1:7777>, choose **New project**, name it, then **New goal** and describe what you want built. Creating a project installs its dependencies and creates its database in the shared PostgreSQL; agents start when that finishes. Watch the **Feed**. Nothing else is needed until the banner at the top asks for you.
+Projects are created in `~/sabit-hive-project`, which the hive creates on start (change `projectsDir` in `swarm.config.json`; `~`, absolute, and repository-relative paths work). Open <http://127.0.0.1:7777>, choose **New project**, name it, then **New goal** and describe what you want built. Creating a project installs its dependencies and creates its database in the shared PostgreSQL; agents start when that finishes. Watch the **Feed**. Nothing else is needed until the banner at the top asks for you.
+
+## Run as a background service
+
+Run Sabit Hive as a daemon on Linux (systemd user unit) or macOS (launchd agent). It runs as you, because the agents use your logged-in `kiro-cli`.
+
+```bash
+make hive-install    # builds, installs, starts, and starts again at login
+make hive-status
+make hive-logs
+make hive-restart    # rebuilds first: git pull && make hive-restart
+make hive-uninstall  # removes the service, keeps your settings
+```
+
+Settings live in `~/.config/sabit-hive/env` (created on install; restart after editing). `PATH` is copied from the shell that ran the install, so `kiro-cli`, `go`, `node`, `docker` and `make` must be on it. Other keys: `HIVE_ADDR` (default `127.0.0.1:7777`), `HIVE_ARGS` (for example `--no-run`), `SWARM_TOKEN`, `SWARM_KIRO_BIN`. The service restarts itself after a crash. Logs are in `~/.local/state/sabit-hive/hive.log` on Linux and `~/Library/Logs/sabit-hive.log` on macOS. A service started with credits uncapped keeps spending them, so set `maxCredits` first.
+
+On Linux the service stops at logout unless lingering is on: `sudo loginctl enable-linger $USER`. The install prints this when it applies. The macOS branch has not been run on a Mac.
 
 Other ways to run it:
 
@@ -104,7 +120,7 @@ Reply in the banner. Your reply is written to the item's handoff log and `swarm-
 | `maxCredits` | `0` | Credit cap for the session. `0` means no cap. At the cap the swarm pauses (E6) |
 | `pollSeconds` | `5` | How often the scheduler looks for work |
 | `runTimeoutMinutes` | `45` | A single run is stopped after this long |
-| `projectsDir` | `/projects` | Hive only. Where projects are created |
+| `projectsDir` | `~/sabit-hive-project` | Hive only. Where projects are created |
 | `maxCreditsTotal` | `0` | Hive only. Credit cap across all projects. `0` means no cap |
 
 The other fields are copied into each new project's own `swarm.config.json`, so a project can differ.
@@ -127,7 +143,7 @@ Goals you submit land in `docs/backlog/goals/`. Agents ask each other questions 
 - **Permissions:** agents run headless, so a command that needs approval fails instead of asking. Each agent's allowed shell commands and write paths are listed in its JSON file. Force-push, `reset --hard`, `rm -rf` and `sudo` are denied for all of them.
 - **Network:** the monitor listens on loopback only. To open it to your network, set `SWARM_TOKEN` and pass `--addr 0.0.0.0:7777`; the server refuses a non-loopback address without a token. Put TLS in front of it. Open `/?token=...` once to set a cookie.
 - **Writes:** every write request needs an `X-Swarm` header, and the Host header is checked. Agent output is shown as text only.
-- **Data:** each project's event log is `/projects/<name>/.swarm/events.jsonl` (git-ignored). Delete that `.swarm/` to clear the history; backlog items and decisions are not affected.
+- **Data:** each project's event log is `~/sabit-hive-project/<name>/.swarm/events.jsonl` (git-ignored). Delete that `.swarm/` to clear the history; backlog items and decisions are not affected.
 
 ## Troubleshooting
 
@@ -148,7 +164,7 @@ Goals you submit land in `docs/backlog/goals/`. Agents ask each other questions 
 .agents/docs/swarm.md     roles, lifecycle, protocol
 .agents/docs/autonomy.md  who approves, escalation codes E1-E7
 .agents/workflows/05-user-docs.md   the post-UAT documentation workflow
-docs/backlog/             template for a project's items (a project's own live in /projects/<name>)
+docs/backlog/             template for a project's items (a project's own live in ~/sabit-hive-project/<name>)
 docs/decisions/           decisions and assumptions the team made for you
 docs/user/                end-user handbook, tutorials, FAQ, release notes
 tools/swarm/              scheduler and monitor (Go, no dependencies), DESIGN.md, ANTISLOP-REPORT.md

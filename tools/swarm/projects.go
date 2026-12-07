@@ -82,14 +82,29 @@ type Manager struct {
 }
 
 func newManager(ctx context.Context, hive string, cfg Config, noRun bool) *Manager {
+	dir := expandDir(cfg.ProjectsDir, hive)
 	return &Manager{
-		Hive: hive, Dir: cfg.ProjectsDir, PGDir: filepath.Join(hive, "infra", "postgres"),
+		Hive: hive, Dir: filepath.Clean(dir), PGDir: filepath.Join(hive, "infra", "postgres"),
 		Cfg: cfg, NoRun: noRun, ctx: ctx,
 		NewRunner: func(root string) Runner { return newKiroRunner(root) },
 		Setup:     defaultSetup,
 		DropDB:    defaultDropDB,
 		projects:  map[string]*Project{},
 	}
+}
+
+// expandDir resolves the projects directory: "~" and "~/x" are under the home directory,
+// other relative paths are under the Sabit Hive repository.
+func expandDir(dir, hive string) string {
+	if dir == "~" || strings.HasPrefix(dir, "~/") {
+		if home, err := os.UserHomeDir(); err == nil {
+			return filepath.Join(home, strings.TrimPrefix(dir, "~"))
+		}
+	}
+	if !filepath.IsAbs(dir) {
+		return filepath.Join(hive, dir)
+	}
+	return dir
 }
 
 // Load attaches every project found in the projects directory.

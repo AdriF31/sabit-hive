@@ -5,6 +5,6 @@
   "maxCredits": 0,
   "pollSeconds": 5,
   "runTimeoutMinutes": 45,
-  "projectsDir": "/projects",
+  "projectsDir": "~/sabit-hive-project",
   "maxCreditsTotal": 0
 }

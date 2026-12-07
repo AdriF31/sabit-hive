@@ -16,3 +16,9 @@ docs/design/mockups/**/screenshots/*.tmp.png
 
 # shared Postgres admin file
 infra/postgres/.env
+
+# built scheduler for the background service
+tools/swarm/bin/
+
+# projects created by Sabit Hive (each is its own git repository)
+/projects/

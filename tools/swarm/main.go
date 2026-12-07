@@ -48,7 +48,11 @@ func main() {
 	if err := mgr.Load(); err != nil {
 		log.Fatalf("projects: %v", err)
 	}
-	if _, err := os.Stat(mgr.Dir); err != nil {
+	if !*noRun {
+		if err := os.MkdirAll(mgr.Dir, 0o755); err != nil {
+			log.Printf("cannot create the projects directory %s: %v", mgr.Dir, err)
+		}
+	} else if _, err := os.Stat(mgr.Dir); err != nil {
 		log.Printf("projects directory %s does not exist", mgr.Dir)
 	}
 	if !*noRun {
