@@ -2,6 +2,10 @@
 
 Nine Kiro agents in `.kiro/agents/`, one per role, run by a small scheduler (`tools/swarm`) that also serves a web monitor. The scheduler is plain Go with no model calls: it reads the backlog, starts the agent that owns the next step as its own `kiro-cli chat` process, and records everything that happens. The user gives goals and answers urgent escalations. Nothing else needs them. See `autonomy.md`.
 
+## Projects
+
+The scheduler runs many projects, each in `<projectsDir>/<name>` with its own backlog, scheduler, events and ports. Everything below happens per project. See `projects.md`.
+
 ## Roles
 
 | Agent | Owns (writes only here) | Workflow |

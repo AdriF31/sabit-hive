@@ -20,7 +20,7 @@ import (
 var webFS embed.FS
 
 type Server struct {
-	S        *Sched
+	M        *Manager
 	Token    string
 	Loopback bool
 	NoRun    bool
@@ -66,8 +66,7 @@ type State struct {
 	Goals       []Goal       `json:"goals"`
 }
 
-func (v *Server) state() State {
-	s := v.S
+func (v *Server) state(s *Sched) State {
 	items, _ := loadItems(s.Root)
 	s.mu.Lock()
 	st := State{Autonomy: s.Cfg.Autonomy, Parallel: s.Cfg.Parallel, Paused: s.paused, PauseReason: s.pauseReason,
@@ -158,47 +157,97 @@ func (v *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	sub, _ := fs.Sub(webFS, "web")
 	mux.Handle("/", http.FileServer(http.FS(sub)))
-	mux.HandleFunc("GET /api/state", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, v.state()) })
-	mux.HandleFunc("GET /api/events", func(w http.ResponseWriter, r *http.Request) {
+
+	mux.HandleFunc("GET /api/projects", func(w http.ResponseWriter, r *http.Request) {
+		_, err := os.Stat(v.M.Dir)
+		writeJSON(w, map[string]any{"dir": v.M.Dir, "dirExists": err == nil, "monitorOnly": v.NoRun, "projects": v.M.Info()})
+	})
+	mux.HandleFunc("POST /api/projects", func(w http.ResponseWriter, r *http.Request) {
+		var in struct{ Name string }
+		if !decode(w, r, &in) {
+			return
+		}
+		p, err := v.M.Create(strings.TrimSpace(in.Name))
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		writeJSON(w, map[string]string{"name": p.Name})
+	})
+
+	pj := func(h func(p *Project, w http.ResponseWriter, r *http.Request)) http.HandlerFunc {
+		return func(w http.ResponseWriter, r *http.Request) {
+			p := v.M.Get(r.PathValue("p"))
+			if p == nil {
+				http.Error(w, "no such project", http.StatusNotFound)
+				return
+			}
+			h(p, w, r)
+		}
+	}
+	mux.HandleFunc("GET /api/projects/{p}/state", pj(func(p *Project, w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, v.state(p.S))
+	}))
+	mux.HandleFunc("GET /api/projects/{p}/events", pj(func(p *Project, w http.ResponseWriter, r *http.Request) {
 		since, _ := strconv.ParseInt(r.URL.Query().Get("since"), 10, 64)
 		limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
 		if limit <= 0 || limit > 5000 {
 			limit = 1000
 		}
-		writeJSON(w, v.S.Hub.Since(since, limit))
-	})
-	mux.HandleFunc("GET /api/runs/{id}", func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, v.S.Hub.Run(r.PathValue("id")))
-	})
-	mux.HandleFunc("GET /events", v.sse)
-	mux.HandleFunc("POST /api/pause", func(w http.ResponseWriter, r *http.Request) {
-		v.S.Pause("paused from the web interface")
+		writeJSON(w, p.S.Hub.Since(since, limit))
+	}))
+	mux.HandleFunc("GET /api/projects/{p}/runs/{id}", pj(func(p *Project, w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, p.S.Hub.Run(r.PathValue("id")))
+	}))
+	mux.HandleFunc("GET /api/projects/{p}/stream", pj(func(p *Project, w http.ResponseWriter, r *http.Request) {
+		v.sse(p.S, w, r)
+	}))
+	mux.HandleFunc("POST /api/projects/{p}/delete", pj(func(p *Project, w http.ResponseWriter, r *http.Request) {
+		var in struct{ Mode, Confirm string }
+		if !decode(w, r, &in) {
+			return
+		}
+		if err := v.M.Delete(p.Name, in.Mode, in.Confirm); err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
 		writeJSON(w, map[string]bool{"ok": true})
-	})
-	mux.HandleFunc("POST /api/resume", func(w http.ResponseWriter, r *http.Request) {
-		v.S.Resume()
+	}))
+	mux.HandleFunc("POST /api/projects/{p}/pause", pj(func(p *Project, w http.ResponseWriter, r *http.Request) {
+		p.S.Pause("paused from the web interface")
 		writeJSON(w, map[string]bool{"ok": true})
-	})
-	mux.HandleFunc("POST /api/goals", func(w http.ResponseWriter, r *http.Request) {
+	}))
+	mux.HandleFunc("POST /api/projects/{p}/resume", pj(func(p *Project, w http.ResponseWriter, r *http.Request) {
+		p.S.Resume()
+		writeJSON(w, map[string]bool{"ok": true})
+	}))
+	mux.HandleFunc("POST /api/projects/{p}/setup", pj(func(p *Project, w http.ResponseWriter, r *http.Request) {
+		if err := v.M.RunSetup(p); err != nil {
+			http.Error(w, err.Error(), http.StatusConflict)
+			return
+		}
+		writeJSON(w, map[string]bool{"ok": true})
+	}))
+	mux.HandleFunc("POST /api/projects/{p}/goals", pj(func(p *Project, w http.ResponseWriter, r *http.Request) {
 		var in struct{ Text string }
 		if !decode(w, r, &in) {
 			return
 		}
-		name, err := v.S.AddGoal(in.Text)
+		name, err := p.S.AddGoal(in.Text)
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
 		}
 		writeJSON(w, map[string]string{"file": name})
-	})
-	mux.HandleFunc("POST /api/goals/{file}/retry", func(w http.ResponseWriter, r *http.Request) {
-		if err := v.S.RetryGoal(r.PathValue("file")); err != nil {
+	}))
+	mux.HandleFunc("POST /api/projects/{p}/goals/{file}/retry", pj(func(p *Project, w http.ResponseWriter, r *http.Request) {
+		if err := p.S.RetryGoal(r.PathValue("file")); err != nil {
 			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
 		}
 		writeJSON(w, map[string]bool{"ok": true})
-	})
-	mux.HandleFunc("POST /api/escalations/{id}/answer", func(w http.ResponseWriter, r *http.Request) {
+	}))
+	mux.HandleFunc("POST /api/projects/{p}/escalations/{id}/answer", pj(func(p *Project, w http.ResponseWriter, r *http.Request) {
 		var in struct{ Text string }
 		if !decode(w, r, &in) {
 			return
@@ -207,7 +256,7 @@ func (v *Server) Handler() http.Handler {
 			http.Error(w, "answer is empty", http.StatusBadRequest)
 			return
 		}
-		if err := v.S.Answer(r.PathValue("id"), in.Text); err != nil {
+		if err := p.S.Answer(r.PathValue("id"), in.Text); err != nil {
 			code := http.StatusBadRequest
 			if err == ErrBusy {
 				code = http.StatusConflict
@@ -216,7 +265,7 @@ func (v *Server) Handler() http.Handler {
 			return
 		}
 		writeJSON(w, map[string]bool{"ok": true})
-	})
+	}))
 	return v.guard(mux)
 }
 
@@ -257,7 +306,7 @@ func (v *Server) guard(next http.Handler) http.Handler {
 	})
 }
 
-func (v *Server) sse(w http.ResponseWriter, r *http.Request) {
+func (v *Server) sse(s *Sched, w http.ResponseWriter, r *http.Request) {
 	fl, ok := w.(http.Flusher)
 	if !ok {
 		http.Error(w, "streaming unsupported", http.StatusInternalServerError)
@@ -266,7 +315,7 @@ func (v *Server) sse(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.Header().Set("Connection", "keep-alive")
 	since, _ := strconv.ParseInt(firstNonEmpty(r.Header.Get("Last-Event-ID"), r.URL.Query().Get("since")), 10, 64)
-	ch, cancel := v.S.Hub.Subscribe()
+	ch, cancel := s.Hub.Subscribe()
 	defer cancel()
 	send := func(e Event) bool {
 		b, _ := json.Marshal(e)
@@ -275,7 +324,7 @@ func (v *Server) sse(w http.ResponseWriter, r *http.Request) {
 		return err == nil
 	}
 	last := since
-	for _, e := range v.S.Hub.Since(since, 2000) {
+	for _, e := range s.Hub.Since(since, 2000) {
 		if !send(e) {
 			return
 		}

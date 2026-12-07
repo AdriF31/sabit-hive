@@ -10,6 +10,14 @@ let lastSeq = 0;
 let renderedSeq = 0;
 let eventsLoaded = false;
 let eventsFailed = false;
+let projects = [];
+let projectsMeta = { dir: "", dirExists: true, monitorOnly: false };
+let cur = null;
+let es = null;
+let switchSeq = 0;
+let ready = false;
+
+const api = (path) => `/api/projects/${encodeURIComponent(cur)}${path}`;
 
 function h(tag, attrs, ...kids) {
   const el = document.createElement(tag);
@@ -49,10 +57,14 @@ function setPill(text, cls) {
 }
 
 async function refreshState() {
+  if (!cur) return;
+  const mine = cur;
   try {
-    const r = await fetch("/api/state");
+    const r = await fetch(api("/state"));
     if (!r.ok) throw new Error(r.statusText);
-    state = await r.json();
+    const s = await r.json();
+    if (mine !== cur) return;
+    state = s;
   } catch (e) {
     setPill("Server unreachable", "paused");
     return;
@@ -60,14 +72,109 @@ async function refreshState() {
   renderState();
 }
 
+/* ---------- projects ---------- */
+
+async function refreshProjects() {
+  try {
+    const r = await fetch("/api/projects");
+    if (!r.ok) throw new Error(r.statusText);
+    projectsMeta = await r.json();
+  } catch (e) {
+    setPill("Server unreachable", "paused");
+    return;
+  }
+  projects = projectsMeta.projects;
+  renderProjectSwitch();
+  const asked = new URLSearchParams(location.search).get("project");
+  const want = projects.some((p) => p.name === cur) ? cur
+    : projects.some((p) => p.name === asked) ? asked
+    : projects.length ? projects[0].name : null;
+  if (!ready || want !== cur) { ready = true; await selectProject(want); }
+  else if (state) renderAlerts();
+}
+
+function renderProjectSwitch() {
+  const sel = $("project");
+  const sig = projects.map((p) => `${p.name}:${p.escalated}`).join("|");
+  sel.hidden = projects.length === 0;
+  $("new-project").hidden = projectsMeta.monitorOnly || projects.length === 0;
+  $("manage-project").hidden = projectsMeta.monitorOnly || projects.length === 0;
+  if (sel.dataset.sig !== sig) {
+    sel.dataset.sig = sig;
+    sel.replaceChildren(...projects.map((p) => h("option", { value: p.name }, p.escalated ? `${p.name} (${p.escalated} need you)` : p.name)));
+  }
+  if (cur) sel.value = cur;
+}
+
+async function selectProject(name) {
+  const mine = ++switchSeq;
+  if (es) { es.close(); es = null; }
+  cur = name;
+  state = null; events = []; lastSeq = 0; renderedSeq = 0; eventsLoaded = false; eventsFailed = false;
+  $("feed").replaceChildren();
+  $("alerts").replaceChildren();
+  $("alerts").dataset.sig = "";
+  $("f-run").value = "";
+  $("f-agent").value = "";
+  $("f-item").value = "";
+  const u = new URL(location.href);
+  if (name) u.searchParams.set("project", name); else u.searchParams.delete("project");
+  history.replaceState(null, "", u);
+  if (name) $("project").value = name;
+
+  const has = !!name;
+  $("workspace").hidden = !has;
+  $("no-project").hidden = has;
+  if (!has) {
+    const m = projectsMeta;
+    $("no-project-text").textContent = m.monitorOnly ? "This monitor is read-only, and nothing was found in " + m.dir + "."
+      : m.dirExists ? `Each project gets its own folder in ${m.dir}, its own goals and its own agents.`
+      : `${m.dir} does not exist. Create it once: sudo mkdir -p ${m.dir} && sudo chown $USER ${m.dir}`;
+    $("no-project-new").hidden = m.monitorOnly;
+    $("toggle-run").hidden = true;
+    $("new-goal").hidden = true;
+    setPill(m.monitorOnly ? "Monitor only" : "Idle");
+    $("autonomy").textContent = "";
+    $("credits").textContent = "";
+    $("rail").replaceChildren();
+    return;
+  }
+  renderFeedEmpty();
+  await refreshState();
+  if (mine !== switchSeq) return;
+  try {
+    const r = await fetch(api("/events?limit=1500"));
+    if (!r.ok) throw new Error(r.statusText);
+    const evs = await r.json();
+    if (mine !== switchSeq) return;
+    events = evs;
+    lastSeq = events.length ? events[events.length - 1].seq : 0;
+    eventsLoaded = true;
+    renderFeed(true);
+    renderGraph();
+  } catch (e) {
+    if (mine !== switchSeq) return;
+    eventsFailed = true;
+    renderFeedEmpty();
+    return;
+  }
+  es = new EventSource(api(`/stream?since=${lastSeq}`));
+  es.onmessage = (m) => onEvent(JSON.parse(m.data));
+  es.onerror = () => setPill("Reconnecting", "paused");
+  es.onopen = () => { if (state) renderState(); };
+}
+
 function renderState() {
   const running = state.agents.filter((a) => a.status === "running").length;
+  const pinfo = projects.find((p) => p.name === cur);
+  const settingUp = !!pinfo && pinfo.setup === "running";
   if (state.monitorOnly) setPill("Monitor only");
+  else if (settingUp) setPill("Setting up", "paused");
   else if (state.paused) setPill("Paused", "paused");
   else setPill(running ? `Running ${running}` : "Idle", running ? "running" : "");
   $("autonomy").textContent = `autonomy ${state.autonomy}`;
   $("credits").textContent = `credits ${state.credits.toFixed(1)}` + (state.maxCredits ? ` of ${state.maxCredits}` : "");
-  $("toggle-run").hidden = state.monitorOnly;
+  $("toggle-run").hidden = state.monitorOnly || settingUp;
   $("toggle-run").textContent = state.paused ? "Resume" : "Pause";
   $("new-goal").hidden = state.monitorOnly;
 
@@ -126,16 +233,31 @@ function renderAgents() {
 
 function renderAlerts() {
   const out = [];
-  if (state.paused && state.pauseReason && !state.pauseReason.startsWith("paused from")) {
+  const info = projects.find((p) => p.name === cur);
+  const setup = info ? info.setup : "";
+  if (setup === "running") {
+    out.push(h("div", { class: "alert warn", role: "status", "data-key": "setup:running" },
+      h("strong", {}, `Setting up ${cur}`), "Installing dependencies and creating the database. Agents start when this finishes."));
+  } else if (setup === "failed") {
+    out.push(h("div", { class: "alert", role: "alert", "data-key": "setup:failed" },
+      h("strong", {}, `Setup of ${cur} failed`), info.setupMsg || "See the feed for the output.",
+      h("div", { class: "row" }, h("button", { type: "button", onclick: () => post(api("/setup")).then(refreshProjects) }, "Retry setup"))));
+  }
+  for (const o of projects.filter((p) => p.name !== cur && p.escalated > 0)) {
+    out.push(h("div", { class: "alert", role: "alert", "data-key": `other:${o.name}:${o.escalated}` },
+      h("strong", {}, `${o.name} needs you`), `${o.escalated} escalated ${o.escalated === 1 ? "item" : "items"}.`,
+      h("div", { class: "row" }, h("button", { type: "button", onclick: () => selectProject(o.name) }, `Open ${o.name}`))));
+  }
+  if (state.paused && state.pauseReason && !state.pauseReason.startsWith("paused from") && setup !== "running" && setup !== "failed") {
     out.push(h("div", { class: "alert warn", role: "alert" },
       h("strong", {}, "Hive paused"), state.pauseReason,
-      h("div", { class: "row" }, h("button", { type: "button", onclick: () => post("/api/resume").then(refreshState) }, "Resume"))));
+      h("div", { class: "row" }, h("button", { type: "button", onclick: () => post(api("/resume")).then(refreshState) }, "Resume"))));
   }
   for (const g of state.goals.filter((x) => x.status === "stuck")) {
     out.push(h("div", { class: "alert", role: "alert", "data-key": g.file },
       h("strong", {}, `Goal ${g.file} was not planned`),
       "Planning failed repeatedly. Check the feed, then retry.",
-      h("div", { class: "row" }, h("button", { type: "button", onclick: () => post(`/api/goals/${encodeURIComponent(g.file)}/retry`).then(refreshState) }, "Retry"))));
+      h("div", { class: "row" }, h("button", { type: "button", onclick: () => post(api(`/goals/${encodeURIComponent(g.file)}/retry`)).then(refreshState) }, "Retry"))));
   }
   for (const it of state.items.filter((i) => i.status === "escalated")) {
     const ta = h("textarea", { rows: 3, id: `reply-${it.id}` });
@@ -145,7 +267,7 @@ function renderAlerts() {
       it.escalation || "No reason recorded.",
       h("label", { for: ta.id }, "Reply"), ta, err,
       h("div", { class: "row" }, h("button", { type: "button", class: "primary", onclick: async () => {
-        try { await post(`/api/escalations/${encodeURIComponent(it.id)}/answer`, { text: ta.value }); refreshState(); }
+        try { await post(api(`/escalations/${encodeURIComponent(it.id)}/answer`), { text: ta.value }); refreshState(); }
         catch (e) { err.textContent = e.message; }
       } }, "Send reply"))));
   }
@@ -285,7 +407,7 @@ function renderGraph() {
   };
   const kids = [];
   const defs = s("defs");
-  const m = s("marker", { id: "arr", viewBox: "0 0 10 10", refX: 9, refY: 5, markerWidth: 7, markerHeight: 7, orient: "auto-start-reverse" });
+  const m = s("marker", { id: "arr", viewBox: "0 0 10 10", refX: 9, refY: 5, markerWidth: 9, markerHeight: 9, markerUnits: "userSpaceOnUse", orient: "auto-start-reverse" });
   m.append(s("path", { d: "M0 0L10 5L0 10z", fill: "context-stroke" }));
   defs.append(m);
   kids.push(defs);
@@ -298,7 +420,7 @@ function renderGraph() {
     const sx = x1 + ux * 26 - uy * off, sy = y1 + uy * 26 + ux * off;
     const ex = x2 - ux * 30 - uy * off, ey = y2 - uy * 30 + ux * off;
     kids.push(s("line", { class: `edge ${kind}${k === lastKey ? " latest" : ""}`, x1: sx, y1: sy, x2: ex, y2: ey, "stroke-width": 1 + Math.min(5, Math.log2(n + 1) * 1.5), "marker-end": "url(#arr)" }));
-    kids.push(s("text", { x: (sx + ex) / 2, y: (sy + ey) / 2 - 3, "text-anchor": "middle" }, String(n)));
+    kids.push(s("text", { class: "count", x: (sx + ex) / 2, y: (sy + ey) / 2 + 4, "text-anchor": "middle" }, String(n)));
   }
   for (const n of names) {
     const a = state.agents.find((x) => x.name === n);
@@ -310,7 +432,13 @@ function renderGraph() {
   svg.replaceChildren(...kids);
 
   $("inter").replaceChildren(...inter.slice(-15).reverse().map((e) =>
-    h("tr", {}, h("td", {}, clock(e.ts)), h("td", {}, short(e.from)), h("td", {}, short(e.to)), h("td", {}, e.kind), h("td", {}, e.item || ""), h("td", {}, e.text || ""))));
+    h("tr", {},
+      h("td", { "data-label": "Time" }, clock(e.ts)),
+      h("td", { "data-label": "From" }, short(e.from)),
+      h("td", { "data-label": "To" }, short(e.to)),
+      h("td", { "data-label": "Type" }, e.kind),
+      h("td", { "data-label": "Item" }, e.item || ""),
+      h("td", { "data-label": "Note" }, e.text || ""))));
 }
 
 /* ---------- tabs, dialog, wiring ---------- */
@@ -341,7 +469,7 @@ for (const id of ["f-agent", "f-item", "f-tools"]) $(id).addEventListener("chang
 $("f-run").addEventListener("input", () => renderFeed(true));
 
 $("toggle-run").addEventListener("click", async () => {
-  await post(state.paused ? "/api/resume" : "/api/pause");
+  await post(api(state.paused ? "/resume" : "/pause"));
   refreshState();
 });
 
@@ -351,33 +479,80 @@ $("goal-cancel").addEventListener("click", () => dlg.close());
 $("goal-form").addEventListener("submit", async (ev) => {
   ev.preventDefault();
   try {
-    await post("/api/goals", { text: $("goal-text").value });
+    await post(api("/goals"), { text: $("goal-text").value });
     $("goal-text").value = "";
     dlg.close();
     refreshState();
   } catch (e) { $("goal-err").textContent = e.message; }
 });
 
-async function start() {
-  renderFeedEmpty();
-  await refreshState();
+const pdlg = $("project-dialog");
+function openProjectDialog() {
+  $("project-err").textContent = "";
+  $("project-hint").textContent = `Lowercase letters, digits and hyphens. Created in ${projectsMeta.dir}/<name>.`;
+  pdlg.showModal();
+  $("project-name").focus();
+}
+$("new-project").addEventListener("click", openProjectDialog);
+$("no-project-new").addEventListener("click", openProjectDialog);
+$("project-cancel").addEventListener("click", () => pdlg.close());
+$("project").addEventListener("change", (ev) => selectProject(ev.target.value));
+$("project-form").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  const name = $("project-name").value.trim();
+  const btn = ev.submitter;
+  if (btn) btn.disabled = true;
   try {
-    const r = await fetch("/api/events?limit=1500");
-    if (!r.ok) throw new Error(r.statusText);
-    events = await r.json();
-    lastSeq = events.length ? events[events.length - 1].seq : 0;
-    eventsLoaded = true;
-    renderFeed(true);
-    renderGraph();
+    await post("/api/projects", { name });
+    $("project-name").value = "";
+    pdlg.close();
+    await refreshProjects();
+    await selectProject(name);
+    renderProjectSwitch();
+  } catch (e) { $("project-err").textContent = e.message; }
+  finally { if (btn) btn.disabled = false; }
+});
+
+const mdlg = $("manage-dialog");
+const manageMode = () => document.querySelector("#manage-form input[name=mode]:checked").value;
+function syncManage() {
+  $("manage-go").textContent = manageMode() === "purge" ? "Purge project" : "Remove project";
+  $("manage-go").disabled = $("manage-confirm").value !== cur;
+}
+$("manage-project").addEventListener("click", () => {
+  const p = projects.find((x) => x.name === cur);
+  if (!p) return;
+  $("manage-title").textContent = p.name;
+  $("manage-name").textContent = p.name;
+  $("manage-facts").replaceChildren(...[["Folder", p.path], ["API port", p.apiPort], ["Web port", p.webPort], ["Database", p.db]]
+    .flatMap(([k, v]) => [h("dt", {}, k), h("dd", {}, String(v))]));
+  $("manage-confirm").value = "";
+  $("manage-err").textContent = "";
+  document.querySelector("#manage-form input[value=remove]").checked = true;
+  syncManage();
+  mdlg.showModal();
+});
+$("manage-cancel").addEventListener("click", () => mdlg.close());
+$("manage-confirm").addEventListener("input", syncManage);
+for (const r of document.querySelectorAll("#manage-form input[name=mode]")) r.addEventListener("change", syncManage);
+$("manage-form").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  const go = $("manage-go"), label = go.textContent;
+  go.disabled = true;
+  go.textContent = "Working";
+  try {
+    await post(api("/delete"), { mode: manageMode(), confirm: $("manage-confirm").value });
+    mdlg.close();
+    await refreshProjects();
   } catch (e) {
-    eventsFailed = true;
-    renderFeedEmpty();
-    return;
+    $("manage-err").textContent = e.message;
+    go.textContent = label;
+    syncManage();
   }
-  const es = new EventSource(`/events?since=${lastSeq}`);
-  es.onmessage = (m) => onEvent(JSON.parse(m.data));
-  es.onerror = () => setPill("Reconnecting", "paused");
-  es.onopen = () => { if (state) renderState(); };
-  setInterval(refreshState, 4000);
+});
+
+async function start() {
+  await refreshProjects();
+  setInterval(async () => { await refreshProjects(); await refreshState(); }, 4000);
 }
 start();

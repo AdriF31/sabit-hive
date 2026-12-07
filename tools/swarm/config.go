@@ -18,10 +18,16 @@ type Config struct {
 	MaxCredits        float64 `json:"maxCredits"`
 	PollSeconds       int     `json:"pollSeconds"`
 	RunTimeoutMinutes int     `json:"runTimeoutMinutes"`
+
+	// Hive-level only (ignored in a project's own swarm.config.json).
+	// ProjectsDir is where every project lives, one folder each.
+	// MaxCreditsTotal caps credits across all projects (0 = no cap).
+	ProjectsDir     string  `json:"projectsDir,omitempty"`
+	MaxCreditsTotal float64 `json:"maxCreditsTotal,omitempty"`
 }
 
 func defaultConfig() Config {
-	return Config{Autonomy: "full", MaxAttempts: 3, Parallel: 1, PollSeconds: 5, RunTimeoutMinutes: 45}
+	return Config{Autonomy: "full", MaxAttempts: 3, Parallel: 1, PollSeconds: 5, RunTimeoutMinutes: 45, ProjectsDir: "/projects"}
 }
 
 func loadConfig(root string) (Config, error) {
@@ -50,6 +56,9 @@ func loadConfig(root string) (Config, error) {
 	}
 	if c.RunTimeoutMinutes < 1 {
 		c.RunTimeoutMinutes = 45
+	}
+	if c.ProjectsDir == "" {
+		c.ProjectsDir = "/projects"
 	}
 	return c, nil
 }

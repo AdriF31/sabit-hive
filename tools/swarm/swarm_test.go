@@ -2,12 +2,15 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestFrontMatterAndTables(t *testing.T) {
@@ -296,10 +299,15 @@ func TestBudgetPausesTheSwarm(t *testing.T) {
 	}
 }
 
+func managerFor(root string, s *Sched) *Manager {
+	return &Manager{Hive: root, Dir: filepath.Dir(root), Cfg: defaultConfig(),
+		projects: map[string]*Project{"demo": {Name: "demo", Root: root, S: s}}}
+}
+
 func TestHTTPGuards(t *testing.T) {
 	root := repo(t)
 	s := startSched(t, root, defaultConfig(), "happy")
-	srv := &Server{S: s, Loopback: true}
+	srv := &Server{M: managerFor(root, s), Loopback: true}
 	h := srv.Handler()
 	do := func(method, path, host string, hdr map[string]string) int {
 		r := httptest.NewRequest(method, path, strings.NewReader(`{"text":"hello"}`))
@@ -311,30 +319,30 @@ func TestHTTPGuards(t *testing.T) {
 		h.ServeHTTP(w, r)
 		return w.Code
 	}
-	if c := do("GET", "/api/state", "localhost:7777", nil); c != http.StatusOK {
+	if c := do("GET", "/api/projects/demo/state", "localhost:7777", nil); c != http.StatusOK {
 		t.Errorf("state %d", c)
 	}
 	if c := do("GET", "/", "localhost:7777", nil); c != http.StatusOK {
 		t.Errorf("index %d", c)
 	}
-	if c := do("GET", "/api/state", "evil.example:7777", nil); c != http.StatusForbidden {
+	if c := do("GET", "/api/projects/demo/state", "evil.example:7777", nil); c != http.StatusForbidden {
 		t.Errorf("rebinding host must be refused, got %d", c)
 	}
-	if c := do("POST", "/api/goals", "localhost:7777", nil); c != http.StatusForbidden {
+	if c := do("POST", "/api/projects/demo/goals", "localhost:7777", nil); c != http.StatusForbidden {
 		t.Errorf("POST without header must be refused, got %d", c)
 	}
-	if c := do("POST", "/api/goals", "localhost:7777", map[string]string{"X-Swarm": "1"}); c != http.StatusOK {
+	if c := do("POST", "/api/projects/demo/goals", "localhost:7777", map[string]string{"X-Swarm": "1"}); c != http.StatusOK {
 		t.Errorf("POST with header %d", c)
 	}
 	srv.Token = "secret"
-	if c := do("GET", "/api/state", "localhost:7777", nil); c != http.StatusUnauthorized {
+	if c := do("GET", "/api/projects/demo/state", "localhost:7777", nil); c != http.StatusUnauthorized {
 		t.Errorf("token required, got %d", c)
 	}
-	if c := do("GET", "/api/state", "localhost:7777", map[string]string{"Cookie": "swarm_token=secret"}); c != http.StatusOK {
+	if c := do("GET", "/api/projects/demo/state", "localhost:7777", map[string]string{"Cookie": "swarm_token=secret"}); c != http.StatusOK {
 		t.Errorf("cookie accepted, got %d", c)
 	}
 	srv.Token, srv.NoRun = "", true
-	if c := do("POST", "/api/pause", "localhost:7777", map[string]string{"X-Swarm": "1"}); c != http.StatusForbidden {
+	if c := do("POST", "/api/projects/demo/pause", "localhost:7777", map[string]string{"X-Swarm": "1"}); c != http.StatusForbidden {
 		t.Errorf("monitor-only must refuse writes, got %d", c)
 	}
 }
@@ -342,8 +350,8 @@ func TestHTTPGuards(t *testing.T) {
 func TestStateJSONHasNoNulls(t *testing.T) {
 	root := repo(t)
 	s := startSched(t, root, defaultConfig(), "happy")
-	srv := &Server{S: s, Loopback: true}
-	r := httptest.NewRequest("GET", "/api/state", nil)
+	srv := &Server{M: managerFor(root, s), Loopback: true}
+	r := httptest.NewRequest("GET", "/api/projects/demo/state", nil)
 	r.Host = "localhost:1"
 	w := httptest.NewRecorder()
 	srv.Handler().ServeHTTP(w, r)
@@ -380,5 +388,363 @@ func TestUnplannableGoalStopsAndCanBeRetried(t *testing.T) {
 	}
 	if loadGoals(root)[0].Status != "new" {
 		t.Fatal("retry did not requeue")
+	}
+}
+
+// hiveRepo is the real repository, used as the template source for scaffolding.
+const hiveRepo = "../.."
+
+func testManager(t *testing.T) *Manager {
+	t.Helper()
+	fake, _ := filepath.Abs("testdata/fake-kiro.py")
+	t.Setenv("SWARM_KIRO_BIN", fake)
+	t.Setenv("FAKE_SCENARIO", "happy")
+	hive, _ := filepath.Abs(hiveRepo)
+	cfg := defaultConfig()
+	cfg.ProjectsDir = filepath.Join(t.TempDir(), "projects")
+	m := newManager(context.Background(), hive, cfg, false)
+	m.PGDir = filepath.Join(t.TempDir(), "pg")
+	m.Setup = func(*Project) error { return nil }
+	return m
+}
+
+func TestCreateProject(t *testing.T) {
+	m := testManager(t)
+	for _, bad := range []string{"", "a", "Demo", "../x", "x/y", "-ab", "ab-", "has space"} {
+		if _, err := m.Create(bad); err == nil {
+			t.Errorf("name %q accepted", bad)
+		}
+	}
+	p, err := m.Create("shop-app")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.Root != filepath.Join(m.Dir, "shop-app") {
+		t.Fatalf("root %s", p.Root)
+	}
+	must := func(rel string) string {
+		b, err := os.ReadFile(filepath.Join(p.Root, rel))
+		if err != nil {
+			t.Fatalf("%s: %v", rel, err)
+		}
+		return string(b)
+	}
+	env := must(".env")
+	for _, want := range []string{"SHARED_DB=1", "POSTGRES_DB=shop_app", "POSTGRES_USER=shop_app", "WEB_PORT=" + strconv.Itoa(p.Meta.WebPort), "PORT=" + strconv.Itoa(p.Meta.APIPort), "HIVE_DB_DIR=" + m.PGDir} {
+		if !strings.Contains(env, want) {
+			t.Errorf(".env lacks %s:\n%s", want, env)
+		}
+	}
+	if !strings.Contains(env, "@localhost:5") || strings.Contains(env, "change-me-locally") {
+		t.Errorf("DATABASE_URL not rewritten:\n%s", env)
+	}
+	if strings.Contains(must("AGENTS.md"), "<PROJECT>") || strings.Contains(must("backend/go.mod"), "example.com/app") {
+		t.Error("placeholders left")
+	}
+	if !strings.Contains(must("backend/go.mod"), "example.com/shop-app") {
+		t.Error("module not renamed")
+	}
+	if _, err := os.Stat(filepath.Join(p.Root, "docs", "backlog", "_template.md")); err != nil {
+		t.Error("backlog template missing")
+	}
+	for _, rel := range []string{"tools", "infra", "projects", ".swarm/x"} {
+		if _, err := os.Stat(filepath.Join(p.Root, rel)); err == nil && rel != ".swarm/x" {
+			t.Errorf("%s was copied", rel)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(p.Root, ".kiro", "agents", "swarm-po.json")); err != nil {
+		t.Errorf("agents link broken: %v", err)
+	}
+	if !p.S.Roles["swarm-master"] || !p.S.Roles["swarm-po"] {
+		t.Errorf("roles %v", p.S.Roles)
+	}
+	if _, err := os.Stat(filepath.Join(p.Root, ".git")); err != nil {
+		t.Error("no git repository")
+	}
+	pg, _ := os.ReadFile(filepath.Join(m.PGDir, ".env"))
+	if !strings.Contains(string(pg), "HIVE_PG_PASSWORD=") || !strings.Contains(string(pg), "HIVE_PG_PORT=") {
+		t.Errorf("shared database env: %s", pg)
+	}
+	if _, err := m.Create("shop-app"); err == nil {
+		t.Error("duplicate project accepted")
+	}
+
+	q, err := m.Create("blog")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if q.Meta.APIPort == p.Meta.APIPort || q.Meta.WebPort == p.Meta.WebPort {
+		t.Errorf("projects share ports: %+v %+v", p.Meta, q.Meta)
+	}
+	qenv, _ := os.ReadFile(filepath.Join(q.Root, ".env"))
+	if !strings.Contains(string(qenv), "POSTGRES_DB=blog") {
+		t.Errorf("second project database: %s", qenv)
+	}
+	// both use the one shared server (same port in DATABASE_URL), each its own database
+	port := func(e string) string { i := strings.Index(e, "@localhost:"); return e[i : i+16] }
+	if port(env) != port(string(qenv)) {
+		t.Error("projects do not share one Postgres")
+	}
+	if len(m.Info()) != 2 {
+		t.Errorf("info %+v", m.Info())
+	}
+}
+
+func TestGoalsAreSeparatedByProject(t *testing.T) {
+	m := testManager(t)
+	a, err := m.Create("alpha")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := m.Create("beta")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// setup finishes in the background and resumes the project
+	for i := 0; i < 100; i++ {
+		a.S.mu.Lock()
+		pa := a.S.paused
+		a.S.mu.Unlock()
+		b.S.mu.Lock()
+		pb := b.S.paused
+		b.S.mu.Unlock()
+		if !pa && !pb {
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if _, err := a.S.AddGoal("Build the alpha thing"); err != nil {
+		t.Fatal(err)
+	}
+	drive(t, a.S, 3)
+	ia, _ := loadItems(a.Root)
+	ib, _ := loadItems(b.Root)
+	if len(ia) != 1 || len(ib) != 0 {
+		t.Fatalf("items alpha=%d beta=%d", len(ia), len(ib))
+	}
+	for _, e := range b.S.Hub.Since(0, 0) {
+		if e.Kind != "system" {
+			t.Errorf("beta saw alpha's event: %+v", e)
+		}
+	}
+	if len(a.S.Hub.Since(0, 0)) < 5 {
+		t.Error("alpha recorded no run events")
+	}
+	if g := loadGoals(b.Root); len(g) != 0 {
+		t.Errorf("goal leaked into beta: %v", g)
+	}
+	if _, err := os.Stat(filepath.Join(a.Root, "docs", "backlog", "BL-001-planned.md")); err != nil {
+		t.Errorf("item written outside the project root: %v", err)
+	}
+}
+
+func TestProjectAPI(t *testing.T) {
+	m := testManager(t)
+	srv := &Server{M: m, Loopback: true}
+	h := srv.Handler()
+	do := func(method, path, body string) (int, string) {
+		r := httptest.NewRequest(method, path, strings.NewReader(body))
+		r.Host = "localhost:1"
+		r.Header.Set("X-Swarm", "1")
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		return w.Code, w.Body.String()
+	}
+	if c, b := do("GET", "/api/projects", ""); c != 200 || !strings.Contains(b, `"projects":[]`) {
+		t.Fatalf("empty list: %d %s", c, b)
+	}
+	if c, _ := do("GET", "/api/projects/nope/state", ""); c != http.StatusNotFound {
+		t.Errorf("unknown project %d", c)
+	}
+	if c, _ := do("POST", "/api/projects", `{"name":"../etc"}`); c != http.StatusBadRequest {
+		t.Errorf("bad name %d", c)
+	}
+	if c, b := do("POST", "/api/projects", `{"name":"gamma"}`); c != 200 {
+		t.Fatalf("create %d %s", c, b)
+	}
+	if c, b := do("GET", "/api/projects/gamma/state", ""); c != 200 || strings.Contains(b, `"items":null`) {
+		t.Errorf("state %d %s", c, b)
+	}
+	if c, _ := do("POST", "/api/projects/gamma/goals", `{"text":"x"}`); c != 200 {
+		t.Errorf("goal %d", c)
+	}
+	if c, b := do("GET", "/api/projects", ""); c != 200 || !strings.Contains(b, `"name":"gamma"`) {
+		t.Errorf("list %d %s", c, b)
+	}
+}
+
+func waitSetup(t *testing.T, p *Project) {
+	t.Helper()
+	for i := 0; i < 200; i++ {
+		p.mu.Lock()
+		s := p.setup
+		p.mu.Unlock()
+		if s == "ok" || s == "failed" {
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatal("setup did not finish")
+}
+
+func TestRemoveProjectKeepsFiles(t *testing.T) {
+	m := testManager(t)
+	dropped := 0
+	m.DropDB = func(*Project) error { dropped++; return nil }
+	p, err := m.Create("keepme")
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitSetup(t, p)
+	if err := m.Delete("keepme", "remove", "wrong"); err == nil {
+		t.Fatal("deleted without the right confirmation")
+	}
+	if err := m.Delete("keepme", "explode", "keepme"); err == nil {
+		t.Fatal("unknown mode accepted")
+	}
+	if m.Get("keepme") == nil {
+		t.Fatal("project vanished after a refused delete")
+	}
+	if err := m.Delete("keepme", "remove", "keepme"); err != nil {
+		t.Fatal(err)
+	}
+	if m.Get("keepme") != nil || len(m.Info()) != 0 {
+		t.Fatal("still registered")
+	}
+	if dropped != 0 {
+		t.Fatal("remove must not touch the database")
+	}
+	if _, err := os.Stat(filepath.Join(p.Root, "docs", "backlog", "_template.md")); err != nil {
+		t.Fatalf("files were deleted: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(p.Root, "swarm.project.json.removed")); err != nil {
+		t.Fatalf("not detached: %v", err)
+	}
+	select {
+	case <-p.done:
+	default:
+		t.Fatal("scheduler still running")
+	}
+	m2 := newManager(context.Background(), m.Hive, m.Cfg, true)
+	m2.Load()
+	if len(m2.list()) != 0 {
+		t.Fatal("removed project came back after a restart")
+	}
+	if _, err := m.Create("keepme"); err == nil {
+		t.Fatal("name reused while its folder still exists")
+	}
+}
+
+func TestPurgeProjectDeletesEverythingOfTheProjectOnly(t *testing.T) {
+	m := testManager(t)
+	var dropped []string
+	m.DropDB = func(p *Project) error { dropped = append(dropped, p.Meta.DB); return nil }
+	a, _ := m.Create("doomed-app")
+	b, _ := m.Create("survivor")
+	waitSetup(t, a)
+	waitSetup(t, b)
+	if err := m.Delete("doomed-app", "purge", "doomed-app"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(a.Root); !os.IsNotExist(err) {
+		t.Fatalf("folder still there: %v", err)
+	}
+	if len(dropped) != 1 || dropped[0] != "doomed_app" {
+		t.Fatalf("dropped %v", dropped)
+	}
+	// the agents link pointed into the hive: deleting the project must not follow it
+	if _, err := os.Stat(filepath.Join(m.Hive, ".kiro", "agents", "swarm-po.json")); err != nil {
+		t.Fatalf("the hive's agents were damaged: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(b.Root, "swarm.project.json")); err != nil {
+		t.Fatal("another project was touched")
+	}
+	if m.Get("survivor") == nil || m.Get("doomed-app") != nil {
+		t.Fatal("registry wrong")
+	}
+	if _, err := m.Create("doomed-app"); err != nil {
+		t.Fatalf("name not reusable after a purge: %v", err)
+	}
+}
+
+func TestDeleteRefusesFoldersOutsideProjectsDir(t *testing.T) {
+	m := testManager(t)
+	outside := t.TempDir()
+	os.WriteFile(filepath.Join(outside, "swarm.project.json"), []byte("{}"), 0o644)
+	os.WriteFile(filepath.Join(outside, "precious.txt"), []byte("x"), 0o644)
+	m.projects["evil"] = &Project{Name: "evil", Root: outside, S: startSched(t, repo(t), defaultConfig(), "happy")}
+	m.DropDB = func(*Project) error { t.Fatal("dropped a database for a foreign folder"); return nil }
+	if err := m.Delete("evil", "purge", "evil"); err == nil {
+		t.Fatal("purged a folder outside the projects directory")
+	}
+	if _, err := os.Stat(filepath.Join(outside, "precious.txt")); err != nil {
+		t.Fatal("foreign files deleted")
+	}
+}
+
+func TestFailedDropLeavesTheProjectIntact(t *testing.T) {
+	m := testManager(t)
+	m.DropDB = func(*Project) error { return fmt.Errorf("database is stopped") }
+	p, _ := m.Create("stays")
+	waitSetup(t, p)
+	err := m.Delete("stays", "purge", "stays")
+	if err == nil || !strings.Contains(err.Error(), "database is stopped") {
+		t.Fatalf("err %v", err)
+	}
+	if _, e := os.Stat(filepath.Join(p.Root, "swarm.project.json")); e != nil {
+		t.Fatal("folder deleted although the drop failed")
+	}
+	if m.Get("stays") == nil {
+		t.Fatal("project unregistered")
+	}
+	select {
+	case <-p.done:
+		t.Fatal("scheduler was not restarted after the failure")
+	default:
+	}
+}
+
+func TestDeleteAPI(t *testing.T) {
+	m := testManager(t)
+	m.DropDB = func(*Project) error { return nil }
+	h := (&Server{M: m, Loopback: true}).Handler()
+	do := func(path, body string) int {
+		r := httptest.NewRequest("POST", path, strings.NewReader(body))
+		r.Host = "localhost:1"
+		r.Header.Set("X-Swarm", "1")
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		return w.Code
+	}
+	if c := do("/api/projects", `{"name":"apidel"}`); c != 200 {
+		t.Fatal(c)
+	}
+	waitSetup(t, m.Get("apidel"))
+	if c := do("/api/projects/apidel/delete", `{"mode":"purge","confirm":"nope"}`); c != http.StatusBadRequest {
+		t.Errorf("wrong confirmation %d", c)
+	}
+	if c := do("/api/projects/apidel/delete", `{"mode":"purge","confirm":"apidel"}`); c != 200 {
+		t.Errorf("purge %d", c)
+	}
+	if c := do("/api/projects/apidel/delete", `{"mode":"purge","confirm":"apidel"}`); c != http.StatusNotFound {
+		t.Errorf("second delete %d", c)
+	}
+}
+
+func TestDropDBRunsEachStatementSeparately(t *testing.T) {
+	args := dropDBArgs("c1", "my_app")
+	var stmts []string
+	for i, a := range args {
+		if a == "-c" {
+			stmts = append(stmts, args[i+1])
+		}
+	}
+	if len(stmts) != 2 || !strings.HasPrefix(stmts[0], "DROP DATABASE") || !strings.HasPrefix(stmts[1], "DROP ROLE") {
+		t.Fatalf("statements %q", stmts)
+	}
+	for _, s := range stmts {
+		if strings.Contains(s, ";") {
+			t.Errorf("two statements in one -c: %q", s)
+		}
 	}
 }

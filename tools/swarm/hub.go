@@ -137,3 +137,13 @@ func (h *Hub) LastSeq() int64 {
 	defer h.mu.Unlock()
 	return h.seq
 }
+
+// Close stops writing to the event log file.
+func (h *Hub) Close() {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.file != nil {
+		h.file.Close()
+		h.file = nil
+	}
+}

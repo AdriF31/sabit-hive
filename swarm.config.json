@@ -4,5 +4,7 @@
   "parallel": 1,
   "maxCredits": 0,
   "pollSeconds": 5,
-  "runTimeoutMinutes": 45
+  "runTimeoutMinutes": 45,
+  "projectsDir": "/projects",
+  "maxCreditsTotal": 0
 }

@@ -48,6 +48,7 @@ func (k *KiroRunner) Run(ctx context.Context, runID string, spec RunSpec, emit f
 		"--output-format", "stream-json", "--trust-workspace", spec.Task)
 	cmd.Dir = k.Root
 	cmd.Env = append(os.Environ(), "NO_COLOR=1")
+	killTree(cmd)
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
 		return RunResult{Err: err.Error()}

@@ -32,17 +32,17 @@ setup: ## Install deps, tools, git hooks
 	@test -f .env || cp .env.example .env
 	git config core.hooksPath .githooks
 
-dev: ## API :8080 + web :5173
+dev: ## API on PORT + web on WEB_PORT (defaults 8080 and 5173)
 	$(MAKE) -j2 dev-api dev-web
 dev-api:
 	cd backend && go run ./cmd/api
 dev-web:
-	cd frontend && npm run dev
+	cd frontend && npm run dev -- --port $${WEB_PORT:-5173} --strictPort
 
-db-up: ## Start postgres
-	docker compose up -d db
+db-up: ## Start postgres (shared Sabit Hive instance when SHARED_DB=1, else docker compose db)
+	./scripts/db.sh up
 db-down:
-	docker compose down
+	./scripts/db.sh down
 migrate-up: ## Apply migrations
 	goose -dir backend/db/migrations postgres "$$DATABASE_URL" up
 migrate-down: ## Roll back one migration
@@ -55,9 +55,9 @@ gen: ## sqlc + TS API types from openapi.yaml
 	cd frontend && npx --yes $(OAPI_TS) ../docs/api/openapi.yaml -o src/lib/api/schema.d.ts
 
 db-ddl: ## Dump schema to docs/database/schema.sql
-	docker compose exec -T db pg_dump -U "$$POSTGRES_USER" -d "$$POSTGRES_DB" --schema-only --no-owner --no-privileges > docs/database/schema.sql
+	./scripts/db.sh dump > docs/database/schema.sql
 db-ddl-check: ## Fail if schema.sql differs from the migrated database
-	docker compose exec -T db pg_dump -U "$$POSTGRES_USER" -d "$$POSTGRES_DB" --schema-only --no-owner --no-privileges | diff -u docs/database/schema.sql -
+	./scripts/db.sh dump | diff -u docs/database/schema.sql -
 
 lint: lint-api lint-web ## Lint both sides
 lint-api:
@@ -99,7 +99,7 @@ verify: ## The DoD gate (STRICT=1 or CI set: a skipped db-ddl-check fails)
 	@before=$$(./scripts/gen-hash.sh); $(MAKE) --no-print-directory gen; after=$$(./scripts/gen-hash.sh); \
 	  [ "$$before" = "$$after" ] || { echo "generated code was stale and is now regenerated: review it and rerun"; exit 1; }
 	$(MAKE) lint test docs-lint trace-check
-	@if docker compose ps --status running db 2>/dev/null | grep -q db; then $(MAKE) db-ddl-check; \
+	@if ./scripts/db.sh running; then $(MAKE) db-ddl-check; \
 	  elif [ -n "$(STRICT)$(CI)" ]; then echo "FAIL db-ddl-check cannot run: db is not running (STRICT/CI is set). Run: make db-up migrate-up"; exit 1; \
 	  else echo "SKIPPED db-ddl-check (db not running: make db-up migrate-up). Set STRICT=1 to make this a failure."; fi
 

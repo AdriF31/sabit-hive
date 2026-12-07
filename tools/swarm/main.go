@@ -42,17 +42,19 @@ func main() {
 		log.Fatal("refusing to listen on a non-loopback address without SWARM_TOKEN set")
 	}
 
-	hub, err := newHub(abs)
-	if err != nil {
-		log.Fatal(err)
-	}
-	sched := newSched(abs, cfg, hub, newKiroRunner(abs))
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	if !*noRun {
-		go sched.Loop(ctx)
+	mgr := newManager(ctx, abs, cfg, *noRun)
+	if err := mgr.Load(); err != nil {
+		log.Fatalf("projects: %v", err)
 	}
-	srv := &http.Server{Addr: *addr, ReadHeaderTimeout: 10 * time.Second, Handler: (&Server{S: sched, Token: token, Loopback: loop, NoRun: *noRun}).Handler()}
+	if _, err := os.Stat(mgr.Dir); err != nil {
+		log.Printf("projects directory %s does not exist yet. Create it once: sudo mkdir -p %s && sudo chown $USER %s", mgr.Dir, mgr.Dir, mgr.Dir)
+	}
+	if !*noRun {
+		go mgr.Watch(ctx)
+	}
+	srv := &http.Server{Addr: *addr, ReadHeaderTimeout: 10 * time.Second, Handler: (&Server{M: mgr, Token: token, Loopback: loop, NoRun: *noRun}).Handler()}
 	go func() {
 		<-ctx.Done()
 		srv.Shutdown(context.Background())
@@ -61,7 +63,7 @@ func main() {
 	if *noRun {
 		mode = "monitor only"
 	}
-	fmt.Printf("Sabit Hive: http://%s  (%s, autonomy=%s, parallel=%d)\n", *addr, mode, cfg.Autonomy, cfg.Parallel)
+	fmt.Printf("Sabit Hive: http://%s  (%s, %d projects in %s)\n", *addr, mode, len(mgr.list()), mgr.Dir)
 	if err := srv.ListenAndServe(); err != http.ErrServerClosed {
 		log.Fatal(err)
 	}

@@ -1,0 +1,47 @@
+# Projects
+
+Sabit Hive runs many projects from one monitor. Each project is its own copy of the application template in `<projectsDir>/<name>` (default `/projects/<name>`). Goals, backlog, decisions, agents' runs, events, credits and git history are per project. Nothing is shared except the agent definitions and one Postgres server.
+
+## Create one
+
+Monitor header, **New project**, then a name (3-32 characters: lowercase letters, digits, hyphens, starting with a letter). The scheduler:
+
+1. Copies the template (not `tools/`, `infra/`, the hive's own backlog, decisions or `.env` files), renaming `<PROJECT>` and `example.com/app` to the name.
+2. Links `.kiro/agents` to the hive's agent definitions, so every project always runs the current agents. The link and `swarm.project.json` are git-ignored in the project.
+3. Picks a free backend port (from 8100) and web port (from 5200) and writes them to the project's `.env` as `PORT` and `WEB_PORT`.
+4. Writes `.env` with a database name, role and random password for the shared Postgres.
+5. Runs `git init` and a first commit.
+6. Pauses the project and runs `make setup` then `make db-up` in it. When both pass it resumes. If one fails, the project stays paused with a **Retry setup** button and the output in the feed.
+
+`/projects` must exist and be writable by the user running the scheduler. Create it once: `sudo mkdir -p /projects && sudo chown $USER /projects`. Change the location with `projectsDir` in `swarm.config.json`.
+
+## Shared Postgres
+
+One container, `sabit-hive-postgres`, defined in `infra/postgres/docker-compose.yml`. Its admin password and host port (first free from 5433) are in `infra/postgres/.env`, written when the first project is created. Each project gets a database and a role named after it (hyphens become underscores). Other projects' roles cannot connect to it.
+
+In a project, `SHARED_DB=1` in `.env` makes `make db-up`, `db-down`, `db-ddl` and the `make verify` database check use the shared server through `scripts/db.sh`. `make db-down` leaves it running because other projects use it. Without `SHARED_DB`, a project uses its own compose `db` service as before.
+
+## Remove or purge
+
+Monitor header, **Manage**, then pick one and type the project name to confirm. Both stop the project's scheduler and kill its running agents and setup first.
+
+- **Remove:** takes the project off the monitor. The folder and the database stay. The scheduler renames `swarm.project.json` to `swarm.project.json.removed`, so the project is not loaded again. To bring it back, rename the file and restart the hive.
+- **Purge:** drops the project's database and role in the shared Postgres, then deletes the folder, including its git history. This cannot be undone. If the shared database is stopped, the purge is refused and nothing changes: start it with `make db-up` in any project, or use Remove.
+
+The scheduler refuses to delete a folder that is not `<projectsDir>/<name>` holding a `swarm.project.json`. Deleting a project's `.kiro/agents` link never touches the hive's agents. Containers or dev servers you started yourself (`make dev`, `make prod-up`) are not stopped.
+
+## Running a project's app
+
+Run `make dev` inside `/projects/<name>`. The API listens on `PORT` and the web app on `WEB_PORT`, so projects can run side by side. The ports are listed in the project's `README.md` and `swarm.project.json`.
+
+## Sessions
+
+- Every project has its own scheduler, `parallel` and `maxCredits` (its own `swarm.config.json`), and runs at the same time as the others.
+- The URL carries the project (`/?project=name`). Open two tabs to watch two projects.
+- `maxCreditsTotal` in the hive's `swarm.config.json` caps credits across all projects (0 = no cap). At the cap every project pauses (E6).
+- An escalation in a project you are not viewing appears as a banner in the current one, and the switcher marks the project.
+
+## Limits
+
+- A project does not update when the template changes. Template fixes are copied by hand.
+- The Makefile's `hive` targets are copied into projects but do nothing useful there. Run the hive from the Sabit Hive repo.

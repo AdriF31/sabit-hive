@@ -1,0 +1,24 @@
+name: sabit-hive-db
+# One Postgres for every Sabit Hive project. Each project gets its own database and role,
+# created by scripts/db.sh in the project (make db-up). The admin password and port live in
+# the git-ignored .env next to this file; the scheduler writes it when the first project is created.
+services:
+  postgres:
+    image: postgres:17
+    container_name: sabit-hive-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: hive
+      POSTGRES_PASSWORD: ${HIVE_PG_PASSWORD:?missing infra/postgres/.env, create a project in Sabit Hive first}
+      POSTGRES_DB: postgres
+    ports:
+      - "127.0.0.1:${HIVE_PG_PORT:-5433}:5432"
+    volumes:
+      - hive_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U hive -d postgres"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+volumes:
+  hive_pgdata:

@@ -14,6 +14,10 @@
 <header class="top">
   <div class="bar">
     <h1>Sabit <span class="hive">Hive</span></h1>
+    <label class="sr" for="project">Project</label>
+    <select id="project" hidden></select>
+    <button id="manage-project" type="button" hidden>Manage</button>
+    <button id="new-project" type="button" hidden>New project</button>
     <span id="run-state" class="pill" role="status">Connecting</span>
     <span id="autonomy" class="meta"></span>
     <span id="credits" class="meta"></span>
@@ -24,6 +28,13 @@
   <ol id="rail" class="rail" aria-label="Items per stage"></ol>
 </header>
 
+<section id="no-project" class="empty-state" hidden>
+  <h2>No projects yet</h2>
+  <p id="no-project-text"></p>
+  <button id="no-project-new" type="button" class="primary" hidden>New project</button>
+</section>
+
+<div id="workspace">
 <section id="alerts" aria-live="assertive"></section>
 
 <div class="layout">
@@ -63,7 +74,7 @@
     <section id="p-graph" role="tabpanel" aria-labelledby="t-graph" hidden>
       <svg id="graph" viewBox="0 0 640 460" role="img" aria-label="Handoffs, questions and answers between agents"></svg>
       <p id="graph-empty" class="empty" hidden>No interactions yet.</p>
-      <p class="legend">Solid handoff, dashed question, dotted answer. Line width is count.</p>
+      <p id="graph-legend" class="legend">Solid handoff, dashed question, dotted answer. Line width is count.</p>
       <table class="inter">
         <caption>Latest 15</caption>
         <thead><tr><th scope="col">Time</th><th scope="col">From</th><th scope="col">To</th><th scope="col">Type</th><th scope="col">Item</th><th scope="col">Note</th></tr></thead>
@@ -78,6 +89,7 @@
     </section>
   </main>
 </div>
+</div>
 
 <dialog id="goal-dialog" aria-labelledby="goal-l">
   <form method="dialog" id="goal-form">
@@ -87,6 +99,38 @@
     <div class="row">
       <button type="button" id="goal-cancel">Cancel</button>
       <button type="submit" class="primary">Add goal</button>
+    </div>
+  </form>
+</dialog>
+<dialog id="project-dialog" aria-labelledby="project-l">
+  <form method="dialog" id="project-form">
+    <label id="project-l" for="project-name" class="dlg-title">New project</label>
+    <input id="project-name" type="text" required minlength="3" maxlength="32" pattern="[a-z][a-z0-9\-]{1,30}[a-z0-9]" autocomplete="off" spellcheck="false" aria-describedby="project-hint">
+    <p id="project-hint" class="legend"></p>
+    <p id="project-err" class="err" role="alert"></p>
+    <div class="row">
+      <button type="button" id="project-cancel">Cancel</button>
+      <button type="submit" class="primary">Create project</button>
+    </div>
+  </form>
+</dialog>
+<dialog id="manage-dialog" aria-labelledby="manage-title">
+  <form method="dialog" id="manage-form">
+    <span id="manage-title" class="dlg-title"></span>
+    <dl id="manage-facts" class="facts"></dl>
+    <fieldset class="choice">
+      <legend>Delete this project</legend>
+      <label><input type="radio" name="mode" value="remove" checked>
+        <span><strong>Remove</strong> Stops the agents and takes the project off this monitor. The folder and the database stay.</span></label>
+      <label><input type="radio" name="mode" value="purge">
+        <span><strong>Purge</strong> Also deletes the folder and drops the database. This cannot be undone.</span></label>
+    </fieldset>
+    <label for="manage-confirm" class="field">Type <b id="manage-name"></b> to confirm</label>
+    <input id="manage-confirm" type="text" autocomplete="off" spellcheck="false">
+    <p id="manage-err" class="err" role="alert"></p>
+    <div class="row">
+      <button type="button" id="manage-cancel">Cancel</button>
+      <button type="submit" id="manage-go" class="danger" disabled>Remove project</button>
     </div>
   </form>
 </dialog>

@@ -13,3 +13,6 @@ docs/design/mockups/**/screenshots/*.tmp.png
 
 # swarm runtime (event log, not source)
 .swarm/
+
+# shared Postgres admin file
+infra/postgres/.env
