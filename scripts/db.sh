@@ -39,10 +39,12 @@ SQL
     fi
     ;;
   dump)
+    # pg_dump 17.6+ emits random \restrict/\unrestrict tokens; drop them so the dump is reproducible.
     if [ -n "$shared" ]; then
-      exec docker exec "$container" pg_dump -U hive -d "$POSTGRES_DB" --schema-only --no-owner --no-privileges
-    fi
-    exec docker compose exec -T db pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" --schema-only --no-owner --no-privileges
+      docker exec "$container" pg_dump -U hive -d "$POSTGRES_DB" --schema-only --no-owner --no-privileges
+    else
+      docker compose exec -T db pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" --schema-only --no-owner --no-privileges
+    fi | grep -v -E '^\\(un)?restrict '
     ;;
   *)
     echo "usage: scripts/db.sh up|down|running|dump" >&2

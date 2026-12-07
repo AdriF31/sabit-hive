@@ -6,12 +6,14 @@ import (
 	"os"
 )
 
+// Config holds process settings read from the environment.
 type Config struct {
 	Env         string // APP_ENV: dev | prod
 	Port        string // PORT
 	DatabaseURL string // DATABASE_URL, empty until a module needs the database
 }
 
+// Load reads and validates the environment.
 func Load() (Config, error) {
 	c := Config{
 		Env:         getenv("APP_ENV", "dev"),
@@ -24,6 +26,7 @@ func Load() (Config, error) {
 	return c, nil
 }
 
+// Addr returns the listen address.
 func (c Config) Addr() string { return ":" + c.Port }
 
 func getenv(key, fallback string) string {

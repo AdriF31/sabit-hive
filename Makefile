@@ -4,7 +4,7 @@ export
 
 GOOSE_VERSION    := v3.24.1
 SQLC_VERSION     := v1.28.0
-GOLANGCI_VERSION := v2.1.6
+GOLANGCI_VERSION := v2.15.0
 OAPI_TS          := openapi-typescript@7.13.0
 SPECTRAL         := @stoplight/spectral-cli@6.17.1
 

@@ -7,8 +7,10 @@ import (
 	"example.com/app/backend/internal/platform/httpx"
 )
 
+// Handler serves the health endpoint.
 type Handler struct{}
 
+// NewHandler returns a Handler.
 func NewHandler() *Handler { return &Handler{} }
 
 // Register mounts the routes defined by operationId getHealth in docs/api/openapi.yaml.

@@ -10,6 +10,7 @@ import (
 	"time"
 )
 
+// NewLogger returns a JSON logger in prod and a text logger otherwise.
 func NewLogger(env string) *slog.Logger {
 	if env == "prod" {
 		return slog.New(slog.NewJSONHandler(os.Stdout, nil))
