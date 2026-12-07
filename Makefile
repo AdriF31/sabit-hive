@@ -26,9 +26,10 @@ init: ## Rename project: make init NAME=myapp
 setup: ## Install deps, tools, git hooks
 	cd backend && go mod download
 	cd frontend && npm ci
-	go install github.com/pressly/goose/v3/cmd/goose@$(GOOSE_VERSION)
-	go install github.com/sqlc-dev/sqlc/cmd/sqlc@$(SQLC_VERSION)
-	go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$(GOLANGCI_VERSION)
+	@# Tools are compiled only when missing or at another version: the compile is heavy and shared across projects.
+	@goose -version 2>/dev/null | grep -q '$(GOOSE_VERSION)' || go install github.com/pressly/goose/v3/cmd/goose@$(GOOSE_VERSION)
+	@sqlc version 2>/dev/null | grep -q '$(SQLC_VERSION)' || go install github.com/sqlc-dev/sqlc/cmd/sqlc@$(SQLC_VERSION)
+	@golangci-lint --version 2>/dev/null | grep -q '$(GOLANGCI_VERSION)' || go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$(GOLANGCI_VERSION)
 	@test -f .env || cp .env.example .env
 	git config core.hooksPath .githooks
 
