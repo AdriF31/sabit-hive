@@ -1,6 +1,6 @@
 # Sabit Hive (the agent swarm)
 
-Eight Kiro agents in `.kiro/agents/`, one per role, run by a small scheduler (`tools/swarm`) that also serves a web monitor. The scheduler is plain Go with no model calls: it reads the backlog, starts the agent that owns the next step as its own `kiro-cli chat` process, and records everything that happens. The user gives goals and answers urgent escalations. Nothing else needs them. See `autonomy.md`.
+Nine Kiro agents in `.kiro/agents/`, one per role, run by a small scheduler (`tools/swarm`) that also serves a web monitor. The scheduler is plain Go with no model calls: it reads the backlog, starts the agent that owns the next step as its own `kiro-cli chat` process, and records everything that happens. The user gives goals and answers urgent escalations. Nothing else needs them. See `autonomy.md`.
 
 ## Roles
 
@@ -14,6 +14,7 @@ Eight Kiro agents in `.kiro/agents/`, one per role, run by a small scheduler (`t
 | `swarm-frontend` | `frontend/**` except `schema.d.ts` | `03-frontend` |
 | `swarm-qa` | `docs/backlog/reports/**`, test files. Never fixes product code. | `04-verify` |
 | `swarm-tech-writer` | `docs/user/**` | `05-user-docs` |
+| `swarm-master` | `docs/backlog/BL-*.md`, `docs/backlog/reports/**`, `docs/decisions/**`, `.env`, `.env.uat`, `.env.prod`. Runs `make`, `docker`, `git push` (never force) to carry out the user's reply to an escalation. Writes no product code. | `autonomy.md` |
 
 Every agent also edits its own backlog item. Writes outside the table are denied by the agent's permission rules.
 
@@ -37,7 +38,7 @@ verify ─qa─▶ uat review ─po─▶ userdocs ─tech-writer─▶ review �
 1. `ready` or `in-progress`: start the `owner` agent.
 2. `blocked`: start `swarm-po` to answer or route the open questions.
 3. `needs-review`: start `swarm-po` to approve or reject. (In `gated` mode: escalate instead.)
-4. `escalated`: wait. It stays until the user replies in the monitor.
+4. `escalated`: wait. It stays until the user replies in the monitor. The reply goes to `swarm-master` (owner), which runs in `execute` mode, carries out the reply, and hands the item to `swarm-po`.
 5. After each run it compares the item with its state before. New handoff rows, questions and answers become interaction events. Three runs in a row with no change or a failure escalate as E5.
 6. A new goal (from the monitor) is planned by `swarm-po` into backlog items.
 

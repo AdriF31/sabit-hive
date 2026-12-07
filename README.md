@@ -1,6 +1,6 @@
 # Sabit Hive
 
-Sabit Hive is a team of eight Kiro agents that builds software on its own: a product owner, business analyst, designer, architect, backend and frontend developers, QA, and a technical writer for end-user docs. You give it a goal. It plans, specifies, designs, builds, verifies and documents, and it stops to ask you only when something is urgent. A web monitor shows every message, tool call and handoff as it happens.
+Sabit Hive is a team of nine Kiro agents that builds software on its own: a product owner, business analyst, designer, architect, backend and frontend developers, QA, a technical writer for end-user docs, and an executor that carries out your replies to escalations. You give it a goal. It plans, specifies, designs, builds, verifies and documents, and it stops to ask you only when something is urgent. A web monitor shows every message, tool call and handoff as it happens.
 
 It is built on [Kiro CLI](https://kiro.dev) and on a spec-first Go + SvelteKit project template (described in the second half of this file). Sabit Hive is made for [Sabit](https://sabitcommunity.org). "Runs on Kiro CLI" is a description, not an endorsement.
 
@@ -32,6 +32,7 @@ goal ─▶ PO plans backlog items
 | `swarm-frontend` | Svelte code from the mockups and generated API types | `frontend/` (not `schema.d.ts`) |
 | `swarm-qa` | Independent verification, traceability, UAT evidence. Never fixes product code | `docs/backlog/reports/`, test files |
 | `swarm-tech-writer` | Handbook, tutorials, FAQ, release notes, checked against a running build | `docs/user/` |
+| `swarm-master` | Carries out your reply to an escalation: deploy, migration, environment fix, credentials into `.env*`. Never force-pushes or deletes volumes | backlog item, `docs/decisions/`, `.env`, `.env.uat`, `.env.prod` |
 
 Write scopes are enforced by each agent's permission rules in `.kiro/agents/*.json`, not only by its prompt. Agent ids and `tools/swarm/` keep the older name `swarm`; the product name is Sabit Hive.
 
@@ -93,7 +94,7 @@ By default (`"autonomy": "full"`) you are not asked for approvals. Agents decide
 | E6 | The credit budget is reached (the scheduler pauses) |
 | E7 | The environment is broken: toolchain, Docker, database, network |
 
-Reply in the banner. Your reply is written to the item's handoff log and `swarm-po` acts on it. Set `"autonomy": "gated"` to make every approval wait for you, which suits a first run. Full rules: `.agents/docs/autonomy.md`.
+Reply in the banner. Your reply is written to the item's handoff log and `swarm-master` carries it out (deploy, migration, environment fix, applying a credential), then `swarm-po` continues the item. Set `"autonomy": "gated"` to make every approval wait for you, which suits a first run. Full rules: `.agents/docs/autonomy.md`.
 
 ## Configuration
 
@@ -143,7 +144,7 @@ Goals you submit land in `docs/backlog/goals/`. Agents ask each other questions 
 ## Repository additions
 
 ```
-.kiro/agents/             the eight agents (JSON) and their prompts
+.kiro/agents/             the nine agents (JSON) and their prompts
 .agents/docs/swarm.md     roles, lifecycle, protocol
 .agents/docs/autonomy.md  who approves, escalation codes E1-E7
 .agents/workflows/05-user-docs.md   the post-UAT documentation workflow

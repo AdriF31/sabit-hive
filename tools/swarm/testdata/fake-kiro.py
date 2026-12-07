@@ -10,6 +10,7 @@ m = re.search(r"docs/backlog/BL-[^ ]+\.md", task)
 mode = "work"
 if "triaging" in task: mode = "route"
 if "reviewing this item" in task: mode = "approve"
+if "executing the user's reply" in task: mode = "execute"
 
 def emit(o): print(json.dumps(o), flush=True)
 def upd(**u): emit({"type": "sessionUpdate", "data": {"sessionId": "s", "update": u}})
@@ -44,6 +45,9 @@ if m and os.path.exists(m.group(0)):
     elif scenario == "escalate" and agent == "swarm-ba":
         t = setfm(t, "status", "escalated")
         t = setfm(t, "escalation", '"E2: needs the production API key"')
+    elif mode == "execute":
+        t = setfm(t, "owner", "swarm-po"); t = setfm(t, "status", "ready")
+        t = handoff(t, "swarm-master", "swarm-po", "Executed the reply", "continue")
     elif mode == "approve":
         nxt = {"spec": ("api", "swarm-architect"), "uat": ("userdocs", "swarm-tech-writer"), "done": ("done", "swarm-po")}[stage]
         if stage == "done":

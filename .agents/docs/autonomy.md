@@ -41,7 +41,7 @@ Anything else is not urgent. Pick the expert answer, record it, continue. Do not
 
 ## Reaching the user
 
-The monitor shows escalations as a banner with a reply box. A reply is written to the item's handoff log as the user's answer and `swarm-po` acts on it. The user can also add goals there, pause the swarm, and read `docs/decisions/`.
+The monitor shows escalations as a banner with a reply box. A reply is written to the item's handoff log as the user's answer, with the escalation it answers in the row summary. `swarm-master` carries it out: it runs what the reply authorises (a deploy, a migration, a database restart), writes a credential only to the git-ignored `.env*` files, records the result, and hands the item to `swarm-po`, which continues the item. A reply that is only a decision changes nothing and passes straight through. If the reply is ambiguous or does not match the escalation, `swarm-master` escalates again instead of acting. Without `.kiro/agents/swarm-master.json`, replies go to `swarm-po` directly. The user can also add goals there, pause the swarm, and read `docs/decisions/`.
 
 ## Changing the mode
 

@@ -12,12 +12,15 @@ import (
 	"time"
 )
 
-const poAgent = "swarm-po"
+const (
+	poAgent     = "swarm-po"
+	masterAgent = "swarm-master"
+)
 
 type Action struct {
 	Kind   string // run | escalate | wait | skip
 	Agent  string
-	Mode   string // work | route | approve
+	Mode   string // work | route | approve | execute
 	Reason string
 }
 
@@ -43,6 +46,9 @@ func decide(it Item, cfg Config, roles map[string]bool) Action {
 		if it.Owner == poAgent {
 			return Action{Kind: "run", Agent: poAgent, Mode: "route"}
 		}
+		if it.Owner == masterAgent && roles[masterAgent] {
+			return Action{Kind: "run", Agent: masterAgent, Mode: "execute"}
+		}
 		if roles[it.Owner] {
 			return Action{Kind: "run", Agent: it.Owner, Mode: "work"}
 		}
@@ -60,6 +66,8 @@ func buildTask(it Item, a Action, cfg Config) string {
 		fmt.Fprintf(&sb, "Do your role's work for stage %q as your workflow describes. Finish with a handoff row and update stage, owner and status on the item. If an approval is needed from the product owner, set status needs-review.\n", it.Stage)
 	case "route":
 		sb.WriteString("You are triaging this item as product owner. Answer or route every open Questions row (write the answer in the row, set State to answered, then set status ready and owner to the asker or the right role). A user reply in the handoff log is authoritative. If it cannot be resolved by an expert decision, escalate with the reason code.\n")
+	case "execute":
+		sb.WriteString("You are executing the user's reply to an escalation. The newest handoff row from `user` is the instruction; the row's summary holds the escalation it answers. Carry out exactly what the reply authorises, nothing more. If it asks for nothing to be run, change nothing. Record what you ran and the result in a handoff row to swarm-po and set owner swarm-po, status ready. If you cannot do it, or the reply is ambiguous or does not match the escalation, set status escalated with a new E-code and stop.\n")
 	case "approve":
 		sb.WriteString("You are reviewing this item as product owner, acting for the user. Check the artifacts against the goal and acceptance criteria. Approve (flip the artifact status line, run `make mockups-index` for mockups, record any decision in docs/decisions/) and advance stage and owner, or reject with specific reasons and send it back to the owner with status ready.\n")
 	}
@@ -399,7 +407,8 @@ func (s *Sched) escalate(it Item, reason string) {
 
 var ErrBusy = fmt.Errorf("item has a run in progress")
 
-// Answer records the user's reply on an escalated item and hands it to the PO.
+// Answer records the user's reply on an escalated item and hands it to the
+// executor (swarm-master) when that agent exists, otherwise to the PO.
 func (s *Sched) Answer(id, text string) error {
 	items, err := loadItems(s.Root)
 	if err != nil {
@@ -423,12 +432,20 @@ func (s *Sched) Answer(id, text string) error {
 		if err != nil {
 			return err
 		}
-		t, err := appendRow(string(b), "Handoff log", time.Now().Format("2006-01-02"), "user", poAgent, "Answered escalation", text)
+		next := poAgent
+		if s.Roles[masterAgent] {
+			next = masterAgent
+		}
+		summary := "Answered escalation"
+		if it.Escalation != "" {
+			summary += ": " + it.Escalation
+		}
+		t, err := appendRow(string(b), "Handoff log", time.Now().Format("2006-01-02"), "user", next, summary, text)
 		if err != nil {
 			return err
 		}
 		t = setFrontMatter(t, "status", "ready")
-		t = setFrontMatter(t, "owner", poAgent)
+		t = setFrontMatter(t, "owner", next)
 		t = setFrontMatter(t, "escalation", `""`)
 		if err := writeAtomic(p, []byte(t)); err != nil {
 			return err
@@ -436,7 +453,7 @@ func (s *Sched) Answer(id, text string) error {
 		s.mu.Lock()
 		s.attempts[id] = 0
 		s.mu.Unlock()
-		s.Hub.Emit(Event{Item: id, Kind: "answer", From: "user", To: poAgent, Text: text})
+		s.Hub.Emit(Event{Item: id, Kind: "answer", From: "user", To: next, Text: text})
 		return nil
 	}
 	return fmt.Errorf("no item %s", id)

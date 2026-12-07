@@ -58,7 +58,9 @@ func TestDecide(t *testing.T) {
 		{Item{Status: "ready", Stage: "done"}, full, "skip", "", ""},
 		{Item{Status: "ready", Stage: "api", Owner: "ghost"}, full, "run", "swarm-po", "route"},
 		{Item{Status: "weird", Stage: "api", Owner: "swarm-ba"}, full, "run", "swarm-po", "route"},
+		{Item{Status: "ready", Stage: "build", Owner: "swarm-master"}, full, "run", "swarm-master", "execute"},
 	}
+	roles["swarm-master"] = true
 	for i, c := range cases {
 		a := decide(c.it, c.cfg, roles)
 		if a.Kind != c.kind || a.Agent != c.ag || a.Mode != c.mode {
@@ -197,6 +199,45 @@ func TestGatedModeStopsAtApproval(t *testing.T) {
 	it = status(t, root)
 	if it.Status != "ready" || it.Owner != "swarm-po" || len(it.Handoffs) == 0 || it.Handoffs[len(it.Handoffs)-1][1] != "user" {
 		t.Fatalf("answer not recorded: %+v", it)
+	}
+}
+
+func TestReplyIsExecutedByMaster(t *testing.T) {
+	root := repo(t)
+	if err := os.WriteFile(filepath.Join(root, ".kiro", "agents", "swarm-master.json"), []byte("{}"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cfg := defaultConfig()
+	cfg.Autonomy = "gated"
+	s := startSched(t, root, cfg, "happy")
+	s.AddGoal("Build a thing")
+	drive(t, s, 6)
+	it := status(t, root)
+	if it.Status != "escalated" {
+		t.Fatalf("expected escalation, got %+v", it)
+	}
+	if err := s.Answer(it.ID, "approved, carry on"); err != nil {
+		t.Fatal(err)
+	}
+	it = status(t, root)
+	last := it.Handoffs[len(it.Handoffs)-1]
+	if it.Owner != "swarm-master" || it.Status != "ready" || last[2] != "swarm-master" || !strings.Contains(last[3], "gated") {
+		t.Fatalf("reply not handed to master with its escalation: %+v", it)
+	}
+	drive(t, s, 1)
+	it = status(t, root)
+	last = it.Handoffs[len(it.Handoffs)-1]
+	if it.Owner != "swarm-po" || it.Status != "ready" || last[1] != "swarm-master" {
+		t.Fatalf("master did not hand back to the PO: %+v", it)
+	}
+	ran := false
+	for _, e := range s.Hub.Since(0, 0) {
+		if e.Kind == "run_start" && e.Agent == "swarm-master" && e.Text == "execute" {
+			ran = true
+		}
+	}
+	if !ran {
+		t.Fatal("swarm-master never ran in execute mode")
 	}
 }
 
