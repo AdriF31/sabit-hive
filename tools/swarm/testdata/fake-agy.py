@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
-"""Stands in for kiro-cli in tests. Plays each role by editing the backlog item
-named in the task, then prints a stream-json run."""
+"""Stands in for agy in tests. Plays each role by editing the backlog item
+named in the task, then prints an Antigravity stream-json run."""
 import json, re, sys, os
 
 args = sys.argv[1:]
 if args[:1] == ["--version"]:
-    print("kiro-cli 3.0.0 (fake)"); sys.exit(0)
-if args[:2] == ["chat", "--help"]:
-    print("Usage: kiro-cli chat [OPTIONS]\n      --output-format <FORMAT>\n      --trust-workspace"); sys.exit(0)
+    print("agy 1.5.0 (fake)"); sys.exit(0)
+if args[:1] == ["--help"]:
+    print("Usage: agy [OPTIONS]\n  -p, --print <PROMPT>\n      --output-format <FORMAT>\n      --agent <AGENT>\n      --dangerously-skip-permissions"); sys.exit(0)
 agent = args[args.index("--agent") + 1]
-task = args[-1]
+task = args[args.index("-p") + 1] if "-p" in args else args[-1]
 m = re.search(r"docs/backlog/BL-[^ ]+\.md", task)
 mode = "work"
 if "triaging" in task: mode = "route"
@@ -17,14 +17,15 @@ if "reviewing this item" in task: mode = "approve"
 if "executing the user's reply" in task: mode = "execute"
 
 def emit(o): print(json.dumps(o), flush=True)
-def upd(**u): emit({"type": "sessionUpdate", "data": {"sessionId": "s", "update": u}})
+def step(idx, state, stype, **kw):
+    u = {"conversation_id": "s", "step_index": idx, "state": state, "step_type": stype}
+    u.update(kw)
+    emit({"event": "step_update", "step_update": u})
 
 def setfm(t, k, v):
     return re.sub(rf"^{k}:.*$", f"{k}: {v}", t, count=1, flags=re.M)
 
 def handoff(t, frm, to, done, nxt):
-    rows = [l for l in t.split("\n") if l.startswith("|")]
-    # last row of the Handoff log table = last '|' line before '## Questions'
     head, tail = t.split("## Questions")
     lines = head.split("\n")
     idx = max(i for i, l in enumerate(lines) if l.startswith("|"))
@@ -35,8 +36,8 @@ def handoff(t, frm, to, done, nxt):
         lines.insert(idx + 1, row)
     return "\n".join(lines) + "## Questions" + tail
 
-emit({"type": "runStarted", "data": {}})
-upd(sessionUpdate="agent_message_chunk", content={"type": "text", "text": f"{agent} {mode}"})
+emit({"event": "init", "conversation_id": "s", "init": {"cwd": ".", "agent": agent, "permission_mode": "always-proceed"}})
+step(1, "DONE", "agent_response", text_delta=f"{agent} {mode}")
 
 if m and os.path.exists(m.group(0)):
     p = m.group(0)
@@ -91,7 +92,6 @@ elif mode != "approve" and agent == "swarm-po":
         gt = open(g.group(0)).read().replace("status: new", "status: planned")
         open(g.group(0), "w").write(gt)
 
-upd(sessionUpdate="tool_call", toolCallId="t", title="did a thing", kind="other", rawInput={})
-upd(sessionUpdate="tool_call_update", toolCallId="t", status="completed", title="did a thing", content=[])
-emit({"type": "metadata", "data": {"meteringUsage": [{"value": 0.5}]}})
-emit({"type": "runFinished", "data": {"status": "success", "finalText": "ok"}})
+step(2, "ACTIVE", "tool", tool_name="did a thing", tool_info={"name": "did a thing", "parameters": {}})
+step(2, "DONE", "tool", tool_name="did a thing", tool_info={"name": "did a thing", "parameters": {}, "output": ""})
+emit({"event": "result", "result": {"conversation_id": "s", "status": "SUCCESS", "response": "ok", "usage": {"total_tokens": 500}}})

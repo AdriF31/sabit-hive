@@ -74,8 +74,8 @@ type Manager struct {
 	NewRunner func(root string) Runner
 	// Setup prepares a new project (dependencies, shared database). Replaceable in tests.
 	Setup func(p *Project) error
-	// CheckKiro tests the installed kiro-cli. Replaceable in tests.
-	CheckKiro func() KiroStatus
+	// CheckAgy tests the installed agy CLI. Replaceable in tests.
+	CheckAgy func() AgyStatus
 	// DropDB removes the project's database and role. Replaceable in tests.
 	DropDB func(p *Project) error
 
@@ -83,31 +83,31 @@ type Manager struct {
 	mu       sync.Mutex
 	projects map[string]*Project
 
-	kmu    sync.Mutex
-	kiro   KiroStatus
-	kiroAt time.Time
+	amu   sync.Mutex
+	agy   AgyStatus
+	agyAt time.Time
 }
 
-// Kiro returns the kiro-cli status, re-checked at most every 30 seconds so that
+// Agy returns the agy CLI status, re-checked at most every 30 seconds so that
 // updating the CLI takes effect without restarting the hive.
-func (m *Manager) Kiro() KiroStatus {
-	if m.NoRun || m.CheckKiro == nil {
-		return KiroStatus{OK: true}
+func (m *Manager) Agy() AgyStatus {
+	if m.NoRun || m.CheckAgy == nil {
+		return AgyStatus{OK: true}
 	}
-	m.kmu.Lock()
-	defer m.kmu.Unlock()
-	if time.Since(m.kiroAt) > 30*time.Second {
-		was := m.kiro
-		m.kiro, m.kiroAt = m.CheckKiro(), time.Now()
-		if !m.kiro.OK && m.kiro.Message != was.Message {
-			log.Printf("kiro-cli: %s", m.kiro.Message)
+	m.amu.Lock()
+	defer m.amu.Unlock()
+	if time.Since(m.agyAt) > 30*time.Second {
+		was := m.agy
+		m.agy, m.agyAt = m.CheckAgy(), time.Now()
+		if !m.agy.OK && m.agy.Message != was.Message {
+			log.Printf("agy: %s", m.agy.Message)
 		}
 	}
-	return m.kiro
+	return m.agy
 }
 
 func (m *Manager) gate() string {
-	if s := m.Kiro(); !s.OK {
+	if s := m.Agy(); !s.OK {
 		return s.Message
 	}
 	return ""
@@ -118,10 +118,10 @@ func newManager(ctx context.Context, hive string, cfg Config, noRun bool) *Manag
 	return &Manager{
 		Hive: hive, Dir: filepath.Clean(dir), PGDir: filepath.Join(hive, "infra", "postgres"),
 		Cfg: cfg, NoRun: noRun, ctx: ctx,
-		NewRunner: func(root string) Runner { return newKiroRunner(root) },
+		NewRunner: func(root string) Runner { return newAgyRunner(root) },
 		Setup:     defaultSetup,
 		DropDB:    defaultDropDB,
-		CheckKiro: func() KiroStatus { return checkKiro(kiroBin()) },
+		CheckAgy:  func() AgyStatus { return checkAgy(agyBin()) },
 		projects:  map[string]*Project{},
 	}
 }
@@ -321,12 +321,6 @@ func (m *Manager) Create(name string) (*Project, error) {
 	if err := scaffold(m.Hive, root, name); err != nil {
 		return fail(fmt.Errorf("copying the template: %w", err))
 	}
-	if err := os.MkdirAll(filepath.Join(root, ".kiro"), 0o755); err != nil {
-		return fail(err)
-	}
-	if err := os.Symlink(filepath.Join(m.Hive, ".kiro", "agents"), filepath.Join(root, ".kiro", "agents")); err != nil {
-		return fail(fmt.Errorf("linking agents: %w", err))
-	}
 	if err := writeEnv(root, meta, pgPort, m.PGDir); err != nil {
 		return fail(err)
 	}
@@ -435,7 +429,7 @@ func tailStr(s string, n int) string {
 /* ---------- scaffold ---------- */
 
 var skipAnyDepth = map[string]bool{".git": true, "node_modules": true, ".svelte-kit": true, ".codebase-memory": true, "coverage": true}
-var skipTop = map[string]bool{"tools": true, "infra": true, "projects": true, ".swarm": true, ".kiro": true,
+var skipTop = map[string]bool{"tools": true, "infra": true, "projects": true, ".swarm": true,
 	"swarm.config.json": true, "swarm.project.json": true, "README.md": true}
 
 func skipPath(rel string, isDir bool) bool {
@@ -524,7 +518,7 @@ func gitInit(root string) []string {
 		}
 	}
 	if f, err := os.OpenFile(filepath.Join(root, ".gitignore"), os.O_APPEND|os.O_WRONLY, 0o644); err == nil {
-		f.WriteString("\n# Sabit Hive\n/.kiro/\n/swarm.project.json\n")
+		f.WriteString("\n# Sabit Hive\n/swarm.project.json\n")
 		f.Close()
 	}
 	run("init", "-q")

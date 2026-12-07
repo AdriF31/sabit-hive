@@ -25,8 +25,8 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	if _, err := os.Stat(filepath.Join(abs, ".kiro", "agents")); err != nil {
-		log.Fatalf("%s has no .kiro/agents: pass --root <repo>", abs)
+	if _, err := os.Stat(filepath.Join(abs, ".agents", "agents")); err != nil {
+		log.Fatalf("%s has no .agents/agents: pass --root <repo>", abs)
 	}
 	cfg, err := loadConfig(abs)
 	if err != nil {
@@ -57,6 +57,10 @@ func main() {
 	}
 	if !*noRun {
 		go mgr.Watch(ctx)
+		if tg := newTelegramBotFromEnv(mgr); tg != nil {
+			log.Println("telegram bot enabled")
+			go tg.Run(ctx)
+		}
 	}
 	srv := &http.Server{Addr: *addr, ReadHeaderTimeout: 10 * time.Second, Handler: (&Server{M: mgr, Token: token, Loopback: loop, NoRun: *noRun}).Handler()}
 	go func() {

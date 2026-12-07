@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -26,65 +27,64 @@ type RunResult struct {
 	Err     string
 }
 
-// Runner starts one headless kiro-cli process per run.
+// Runner starts one headless agy process per run.
 type Runner interface {
 	Run(ctx context.Context, runID string, spec RunSpec, emit func(Event)) RunResult
 }
 
-type KiroRunner struct {
+type AgyRunner struct {
 	Bin  string
 	Root string
 }
 
-func kiroBin() string {
-	if bin := os.Getenv("SWARM_KIRO_BIN"); bin != "" {
+func agyBin() string {
+	if bin := os.Getenv("SWARM_AGY_BIN"); bin != "" {
 		return bin
 	}
-	return "kiro-cli"
+	return "agy"
 }
 
-func newKiroRunner(root string) *KiroRunner {
-	return &KiroRunner{Bin: kiroBin(), Root: root}
+func newAgyRunner(root string) *AgyRunner {
+	return &AgyRunner{Bin: agyBin(), Root: root}
 }
 
-// KiroStatus says whether the installed kiro-cli can run the agents.
-type KiroStatus struct {
+// AgyStatus says whether the installed agy CLI can run the agents.
+type AgyStatus struct {
 	OK      bool   `json:"ok"`
 	Version string `json:"version"`
 	Message string `json:"message,omitempty"`
 }
 
-// checkKiro runs the binary's --version and chat --help. The runner needs the flags
-// --output-format and --trust-workspace, which older versions (2.x) do not have.
-func checkKiro(bin string) KiroStatus {
+// checkAgy runs the binary's --version and --help to verify headless flags.
+func checkAgy(bin string) AgyStatus {
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
 	vb, _ := exec.CommandContext(ctx, bin, "--version").Output()
-	st := KiroStatus{Version: strings.TrimSpace(string(vb))}
-	help, err := exec.CommandContext(ctx, bin, "chat", "--help").CombinedOutput()
+	st := AgyStatus{Version: strings.TrimSpace(string(vb))}
+	help, err := exec.CommandContext(ctx, bin, "--help").CombinedOutput()
 	if err != nil && len(help) == 0 {
-		st.Message = fmt.Sprintf("cannot run %s: %v. Install Kiro CLI and log in with kiro-cli login", bin, err)
+		st.Message = fmt.Sprintf("cannot run %s: %v. Install Antigravity CLI (agy) and authenticate", bin, err)
 		return st
 	}
 	var missing []string
-	for _, f := range []string{"--output-format", "--trust-workspace"} {
+	for _, f := range []string{"--output-format", "--print"} {
 		if !strings.Contains(string(help), f) {
 			missing = append(missing, f)
 		}
 	}
 	if len(missing) > 0 {
 		v := firstNonEmpty(st.Version, bin)
-		st.Message = fmt.Sprintf("%s does not support %s, which Sabit Hive needs (Kiro CLI 3.x). Update it with: kiro-cli update. Agents resume by themselves once it is updated", v, strings.Join(missing, " and "))
+		st.Message = fmt.Sprintf("%s does not support %s, which Sabit Hive needs. Update Antigravity CLI; agents resume by themselves once it is updated", v, strings.Join(missing, " and "))
 		return st
 	}
 	st.OK = true
 	return st
 }
 
-func (k *KiroRunner) Run(ctx context.Context, runID string, spec RunSpec, emit func(Event)) RunResult {
-	cmd := exec.CommandContext(ctx, k.Bin, "chat", "--agent", spec.Agent,
-		"--output-format", "stream-json", "--trust-workspace", spec.Task)
-	cmd.Dir = k.Root
+func (a *AgyRunner) Run(ctx context.Context, runID string, spec RunSpec, emit func(Event)) RunResult {
+	cmd := exec.CommandContext(ctx, a.Bin, "-p", spec.Task,
+		"--agent", spec.Agent, "--output-format", "stream-json", "--dangerously-skip-permissions")
+	cmd.Dir = a.Root
 	cmd.Env = append(os.Environ(), "NO_COLOR=1")
 	killTree(cmd)
 	stdout, err := cmd.StdoutPipe()
@@ -141,61 +141,53 @@ func clip(s string, n int) string {
 	return s[:n] + "…"
 }
 
-type streamLine struct {
-	Type string          `json:"type"`
-	Data json.RawMessage `json:"data"`
+type agyStreamLine struct {
+	Event      string          `json:"event"`
+	StepUpdate *agyStepUpdate  `json:"step_update,omitempty"`
+	Result     *agyResultEvent `json:"result,omitempty"`
 }
 
-type updateData struct {
-	Update struct {
-		Kind       string `json:"sessionUpdate"`
-		ToolCallID string `json:"toolCallId"`
-		Title      string `json:"title"`
-		ToolKind   string `json:"kind"`
-		Status     string `json:"status"`
-		RawInput   struct {
-			Command string `json:"command"`
-			Path    string `json:"path"`
-			Desc    string `json:"description"`
-		} `json:"rawInput"`
-		Content json.RawMessage `json:"content"`
-	} `json:"update"`
+type agyStepUpdate struct {
+	StepIndex int    `json:"step_index"`
+	State     string `json:"state"`
+	StepType  string `json:"step_type"`
+	ToolName  string `json:"tool_name"`
+	TextDelta string `json:"text_delta"`
+	ToolInfo  *struct {
+		Name       string         `json:"name"`
+		Parameters map[string]any `json:"parameters"`
+		Output     string         `json:"output"`
+		Error      *struct {
+			Type    string `json:"type"`
+			Message string `json:"message"`
+		} `json:"error"`
+	} `json:"tool_info,omitempty"`
 }
 
-type metaData struct {
-	Metering []struct {
-		Value float64 `json:"value"`
-	} `json:"meteringUsage"`
+type agyResultEvent struct {
+	Status   string `json:"status"`
+	Response string `json:"response"`
+	Error    string `json:"error"`
+	Usage    struct {
+		TotalTokens int `json:"total_tokens"`
+	} `json:"usage"`
 }
 
-type finishData struct {
-	Status    string `json:"status"`
-	FinalText string `json:"finalText"`
-}
-
-// toolText pulls text out of a tool_call_update content array.
-func toolText(raw json.RawMessage) string {
-	var arr []struct {
-		Content struct {
-			Text string `json:"text"`
-		} `json:"content"`
+func toolDetail(params map[string]any) string {
+	for _, k := range []string{"CommandLine", "command", "Path", "path", "TargetFile", "description"} {
+		if v, ok := params[k].(string); ok && v != "" {
+			return v
+		}
 	}
-	if json.Unmarshal(raw, &arr) != nil {
-		return ""
-	}
-	var sb strings.Builder
-	for _, a := range arr {
-		sb.WriteString(a.Content.Text)
-	}
-	return sb.String()
+	return ""
 }
 
-// parseStream turns kiro-cli's stream-json output into normalized events.
-// Noise (config, commands, session info, thoughts) is dropped.
+// parseStream turns agy's stream-json NDJSON output into normalized events.
 func parseStream(r io.Reader, base Event, emit func(Event)) RunResult {
 	br := bufio.NewReaderSize(r, 1<<20)
 	var msg strings.Builder
 	var res RunResult
+	seenTool := map[int]bool{}
 	flush := func() {
 		if t := strings.TrimSpace(msg.String()); t != "" {
 			e := base
@@ -208,58 +200,64 @@ func parseStream(r io.Reader, base Event, emit func(Event)) RunResult {
 	for {
 		line, err := br.ReadBytes('\n')
 		if len(line) > 0 {
-			var sl streamLine
+			var sl agyStreamLine
 			if json.Unmarshal(line, &sl) == nil {
-				switch sl.Type {
-				case "sessionUpdate":
-					var u updateData
-					if json.Unmarshal(sl.Data, &u) != nil {
+				switch sl.Event {
+				case "step_update":
+					if sl.StepUpdate == nil {
 						break
 					}
-					up := u.Update
-					switch up.Kind {
-					case "agent_message_chunk":
-						var c struct {
-							Update struct {
-								Content struct {
-									Text string `json:"text"`
-								} `json:"content"`
-							} `json:"update"`
+					up := sl.StepUpdate
+					switch up.StepType {
+					case "agent_response":
+						if up.TextDelta != "" {
+							msg.WriteString(up.TextDelta)
 						}
-						if json.Unmarshal(sl.Data, &c) == nil {
-							msg.WriteString(c.Update.Content.Text)
+					case "tool":
+						name := up.ToolName
+						var detail, out string
+						var errMsg string
+						if up.ToolInfo != nil {
+							name = firstNonEmpty(up.ToolInfo.Name, name)
+							detail = toolDetail(up.ToolInfo.Parameters)
+							out = up.ToolInfo.Output
+							if up.ToolInfo.Error != nil {
+								errMsg = up.ToolInfo.Error.Message
+							}
 						}
-					case "tool_call":
-						flush()
-						e := base
-						e.Kind, e.Text, e.Status = "tool", up.Title, up.ToolKind
-						e.Detail = clip(firstNonEmpty(up.RawInput.Command, up.RawInput.Path, up.RawInput.Desc), 400)
-						e.From = up.ToolCallID
-						emit(e)
-					case "tool_call_update":
-						if up.Status == "completed" || up.Status == "failed" {
+						callID := strconv.Itoa(up.StepIndex)
+						if !seenTool[up.StepIndex] {
+							flush()
+							seenTool[up.StepIndex] = true
 							e := base
-							e.Kind, e.Status, e.From = "tool_result", up.Status, up.ToolCallID
-							e.Text = up.Title
-							e.Detail = clip(toolText(up.Content), 1500)
+							e.Kind, e.Text, e.Status = "tool", name, "tool"
+							e.Detail = clip(detail, 400)
+							e.From = callID
+							emit(e)
+						}
+						if up.State == "DONE" {
+							e := base
+							e.Kind, e.Text, e.From = "tool_result", name, callID
+							if errMsg != "" {
+								e.Status = "failed"
+								e.Detail = clip(errMsg, 1500)
+							} else {
+								e.Status = "completed"
+								e.Detail = clip(out, 1500)
+							}
 							emit(e)
 						}
 					}
-				case "metadata":
-					var m metaData
-					if json.Unmarshal(sl.Data, &m) == nil {
-						for _, v := range m.Metering {
-							res.Credits += v.Value
-						}
-					}
-				case "runFinished":
-					var f finishData
-					if json.Unmarshal(sl.Data, &f) == nil {
+				case "result":
+					if sl.Result != nil {
 						flush()
-						res.Final = f.FinalText
-						res.OK = f.Status == "success"
+						res.Final = sl.Result.Response
+						res.OK = sl.Result.Status == "SUCCESS"
 						if !res.OK {
-							res.Err = "run finished with status " + f.Status
+							res.Err = firstNonEmpty(sl.Result.Error, "run finished with status "+sl.Result.Status)
+						}
+						if sl.Result.Usage.TotalTokens > 0 {
+							res.Credits = float64(sl.Result.Usage.TotalTokens) / 1000.0
 						}
 						finished = true
 					}
@@ -272,7 +270,7 @@ func parseStream(r io.Reader, base Event, emit func(Event)) RunResult {
 	}
 	flush()
 	if !finished && res.Err == "" {
-		res.Err = "stream ended without runFinished"
+		res.Err = "stream ended without result"
 	}
 	return res
 }

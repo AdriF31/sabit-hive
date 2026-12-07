@@ -220,7 +220,7 @@ function renderRail() {
 
 function renderAgents() {
   if (!state.agents.length) {
-    $("agents").replaceChildren(h("li", { class: "empty" }, "No agents in .kiro/agents."));
+    $("agents").replaceChildren(h("li", { class: "empty" }, "No agents in .agents/agents."));
     return;
   }
   $("agents").replaceChildren(...state.agents.map((a) =>
@@ -235,10 +235,10 @@ function renderAlerts() {
   const out = [];
   const info = projects.find((p) => p.name === cur);
   const setup = info ? info.setup : "";
-  const kiro = projectsMeta.kiro;
-  if (kiro && !kiro.ok) {
-    out.push(h("div", { class: "alert", role: "alert", "data-key": "kiro:" + kiro.message },
-      h("strong", {}, "Agents are on hold"), kiro.message));
+  const agy = projectsMeta.agy;
+  if (agy && !agy.ok) {
+    out.push(h("div", { class: "alert", role: "alert", "data-key": "agy:" + agy.message },
+      h("strong", {}, "Agents are on hold"), agy.message));
   }
   if (setup === "running") {
     out.push(h("div", { class: "alert warn", role: "status", "data-key": "setup:running" },
