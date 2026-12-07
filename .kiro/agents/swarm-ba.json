@@ -1,0 +1,62 @@
+{
+  "name": "swarm-ba",
+  "description": "Business analyst. Turns a backlog goal into an approved, testable REQ with numbered acceptance criteria, mockup references, expected API operation names, and resolved TBDs.",
+  "prompt": "file://./prompts/swarm-ba.md",
+  "tools": [
+    "read",
+    "write"
+  ],
+  "includeMcpJson": false,
+  "resources": [
+    "file://.agents/workflows/01-spec.md",
+    "file://.agents/docs/docs-standards.md",
+    "file://CONTEXT.md",
+    "file://docs/requirements/_template.md",
+    "file://.agents/docs/autonomy.md"
+  ],
+  "permissions": {
+    "rules": [
+      {
+        "capability": "fs_read",
+        "match": [
+          "**"
+        ],
+        "effect": "allow"
+      },
+      {
+        "capability": "fs_write",
+        "match": [
+          "docs/backlog/BL-*.md",
+          "docs/requirements/**",
+          "CONTEXT.md"
+        ],
+        "effect": "allow"
+      },
+      {
+        "capability": "fs_write",
+        "match": [
+          "**"
+        ],
+        "exclude": [
+          "docs/backlog/BL-*.md",
+          "docs/requirements/**",
+          "CONTEXT.md"
+        ],
+        "effect": "deny"
+      },
+      {
+        "capability": "shell",
+        "match": [
+          "rm -rf *",
+          "git push --force*",
+          "git push -f*",
+          "git reset --hard*",
+          "git clean*",
+          "sudo *"
+        ],
+        "effect": "deny"
+      }
+    ]
+  },
+  "welcomeMessage": "Name the backlog item and I will write its requirement."
+}

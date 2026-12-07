@@ -220,7 +220,7 @@ function renderRail() {
 
 function renderAgents() {
   if (!state.agents.length) {
-    $("agents").replaceChildren(h("li", { class: "empty" }, "No agents in .agents/agents."));
+    $("agents").replaceChildren(h("li", { class: "empty" }, "No agents in .agents/agents or .kiro/agents."));
     return;
   }
   $("agents").replaceChildren(...state.agents.map((a) =>

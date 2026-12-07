@@ -1,0 +1,92 @@
+{
+  "name": "swarm-qa",
+  "description": "QA / verifier. Independently runs make verify STRICT=1, checks traceability, UI evidence, and the antislop gates, then passes or fails the item with evidence. Fixes no product code.",
+  "prompt": "file://./prompts/swarm-qa.md",
+  "tools": [
+    "read",
+    "write",
+    "shell"
+  ],
+  "includeMcpJson": false,
+  "resources": [
+    "file://.agents/workflows/04-verify.md",
+    "file://.agents/docs/workflow.md",
+    "file://CONTEXT.md",
+    "file://.agents/docs/autonomy.md"
+  ],
+  "permissions": {
+    "rules": [
+      {
+        "capability": "fs_read",
+        "match": [
+          "**"
+        ],
+        "effect": "allow"
+      },
+      {
+        "capability": "fs_write",
+        "match": [
+          "docs/backlog/BL-*.md",
+          "docs/backlog/reports/**",
+          "backend/**/*_test.go",
+          "frontend/**/*.spec.ts",
+          "frontend/**/*.e2e.ts",
+          "frontend/tests/**"
+        ],
+        "effect": "allow"
+      },
+      {
+        "capability": "fs_write",
+        "match": [
+          "**"
+        ],
+        "exclude": [
+          "docs/backlog/BL-*.md",
+          "docs/backlog/reports/**",
+          "backend/**/*_test.go",
+          "frontend/**/*.spec.ts",
+          "frontend/**/*.e2e.ts",
+          "frontend/tests/**"
+        ],
+        "effect": "deny"
+      },
+      {
+        "capability": "shell",
+        "match": [
+          "make *",
+          "go test*",
+          "npm test*",
+          "npm run test*",
+          "npx playwright*",
+          "git status*",
+          "git diff*",
+          "git log*",
+          "git show*",
+          "cat *",
+          "ls*",
+          "head *",
+          "tail *",
+          "grep *",
+          "rg *",
+          "wc *",
+          "diff *",
+          "sed -n *"
+        ],
+        "effect": "allow"
+      },
+      {
+        "capability": "shell",
+        "match": [
+          "rm -rf *",
+          "git push --force*",
+          "git push -f*",
+          "git reset --hard*",
+          "git clean*",
+          "sudo *"
+        ],
+        "effect": "deny"
+      }
+    ]
+  },
+  "welcomeMessage": "Name the backlog item and I will verify it independently."
+}

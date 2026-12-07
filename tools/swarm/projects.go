@@ -67,11 +67,12 @@ type ProjectInfo struct {
 
 type Manager struct {
 	Hive      string // the Sabit Hive repository (template, agents, infra)
-	Dir       string // projects directory
-	PGDir     string // infra/postgres
-	Cfg       Config
-	NoRun     bool
-	NewRunner func(root string) Runner
+	Dir        string // projects directory
+	PGDir      string // infra/postgres
+	Cfg        Config
+	NoRun      bool
+	RunnerKind string
+	NewRunner  func(root string) Runner
 	// Setup prepares a new project (dependencies, shared database). Replaceable in tests.
 	Setup func(p *Project) error
 	// CheckAgy tests the installed agy CLI. Replaceable in tests.
@@ -100,7 +101,7 @@ func (m *Manager) Agy() AgyStatus {
 		was := m.agy
 		m.agy, m.agyAt = m.CheckAgy(), time.Now()
 		if !m.agy.OK && m.agy.Message != was.Message {
-			log.Printf("agy: %s", m.agy.Message)
+			log.Printf("%s: %s", firstNonEmpty(m.RunnerKind, "cli"), m.agy.Message)
 		}
 	}
 	return m.agy
@@ -115,15 +116,26 @@ func (m *Manager) gate() string {
 
 func newManager(ctx context.Context, hive string, cfg Config, noRun bool) *Manager {
 	dir := expandDir(cfg.ProjectsDir, hive)
+	kind := resolveRunnerKind(hive, "")
 	return &Manager{
 		Hive: hive, Dir: filepath.Clean(dir), PGDir: filepath.Join(hive, "infra", "postgres"),
-		Cfg: cfg, NoRun: noRun, ctx: ctx,
-		NewRunner: func(root string) Runner { return newAgyRunner(root) },
+		Cfg: cfg, NoRun: noRun, RunnerKind: kind, ctx: ctx,
+		NewRunner: func(root string) Runner { return newRunnerForKind(kind, root) },
 		Setup:     defaultSetup,
 		DropDB:    defaultDropDB,
-		CheckAgy:  func() AgyStatus { return checkAgy(agyBin()) },
+		CheckAgy:  func() AgyStatus { return checkCLIForKind(kind) },
 		projects:  map[string]*Project{},
 	}
+}
+
+// SetRunnerKind overrides the agent CLI runner ("agy" or "kiro").
+func (m *Manager) SetRunnerKind(kind string) {
+	m.RunnerKind = kind
+	m.NewRunner = func(root string) Runner { return newRunnerForKind(kind, root) }
+	m.CheckAgy = func() AgyStatus { return checkCLIForKind(kind) }
+	m.amu.Lock()
+	m.agyAt = time.Time{}
+	m.amu.Unlock()
 }
 
 // expandDir resolves the projects directory: "~" and "~/x" are under the home directory,
@@ -321,6 +333,15 @@ func (m *Manager) Create(name string) (*Project, error) {
 	if err := scaffold(m.Hive, root, name); err != nil {
 		return fail(fmt.Errorf("copying the template: %w", err))
 	}
+	kiroAgents := filepath.Join(m.Hive, ".kiro", "agents")
+	if _, err := os.Stat(kiroAgents); err == nil {
+		if err := os.MkdirAll(filepath.Join(root, ".kiro"), 0o755); err != nil {
+			return fail(err)
+		}
+		if err := os.Symlink(kiroAgents, filepath.Join(root, ".kiro", "agents")); err != nil {
+			return fail(fmt.Errorf("linking kiro agents: %w", err))
+		}
+	}
 	if err := writeEnv(root, meta, pgPort, m.PGDir); err != nil {
 		return fail(err)
 	}
@@ -429,7 +450,7 @@ func tailStr(s string, n int) string {
 /* ---------- scaffold ---------- */
 
 var skipAnyDepth = map[string]bool{".git": true, "node_modules": true, ".svelte-kit": true, ".codebase-memory": true, "coverage": true}
-var skipTop = map[string]bool{"tools": true, "infra": true, "projects": true, ".swarm": true,
+var skipTop = map[string]bool{"tools": true, "infra": true, "projects": true, ".swarm": true, ".kiro": true,
 	"swarm.config.json": true, "swarm.project.json": true, "README.md": true}
 
 func skipPath(rel string, isDir bool) bool {
@@ -518,7 +539,7 @@ func gitInit(root string) []string {
 		}
 	}
 	if f, err := os.OpenFile(filepath.Join(root, ".gitignore"), os.O_APPEND|os.O_WRONLY, 0o644); err == nil {
-		f.WriteString("\n# Sabit Hive\n/swarm.project.json\n")
+		f.WriteString("\n# Sabit Hive\n/.kiro/\n/swarm.project.json\n")
 		f.Close()
 	}
 	run("init", "-q")

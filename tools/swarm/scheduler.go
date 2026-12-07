@@ -125,6 +125,10 @@ func newSched(root string, cfg Config, hub *Hub, r Runner) *Sched {
 	for _, p := range m {
 		roles[filepath.Base(filepath.Dir(p))] = true
 	}
+	km, _ := filepath.Glob(filepath.Join(root, ".kiro", "agents", "swarm-*.json"))
+	for _, p := range km {
+		roles[strings.TrimSuffix(filepath.Base(p), ".json")] = true
+	}
 	return &Sched{Root: root, Cfg: cfg, Hub: hub, Runner: r, Roles: roles,
 		inflight: map[string]bool{}, running: map[string]*RunInfo{}, attempts: map[string]int{}}
 }

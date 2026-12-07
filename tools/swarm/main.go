@@ -19,14 +19,20 @@ func main() {
 	root := flag.String("root", ".", "repository root")
 	addr := flag.String("addr", "127.0.0.1:7777", "listen address")
 	noRun := flag.Bool("no-run", false, "monitor only: serve the UI, start no agents")
+	runnerFlag := flag.String("runner", "", "agent CLI runner: auto, agy, or kiro (default SWARM_RUNNER or auto)")
 	flag.Parse()
 
 	abs, err := filepath.Abs(*root)
 	if err != nil {
 		log.Fatal(err)
 	}
-	if _, err := os.Stat(filepath.Join(abs, ".agents", "agents")); err != nil {
-		log.Fatalf("%s has no .agents/agents: pass --root <repo>", abs)
+	runnerKind := resolveRunnerKind(abs, *runnerFlag)
+	agentsDir := filepath.Join(abs, ".agents", "agents")
+	if runnerKind == "kiro" {
+		agentsDir = filepath.Join(abs, ".kiro", "agents")
+	}
+	if _, err := os.Stat(agentsDir); err != nil {
+		log.Fatalf("%s has no %s: pass --root <repo>", abs, agentsDir)
 	}
 	cfg, err := loadConfig(abs)
 	if err != nil {
@@ -45,6 +51,9 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	mgr := newManager(ctx, abs, cfg, *noRun)
+	if *runnerFlag != "" {
+		mgr.SetRunnerKind(runnerKind)
+	}
 	if err := mgr.Load(); err != nil {
 		log.Fatalf("projects: %v", err)
 	}
@@ -67,7 +76,7 @@ func main() {
 		<-ctx.Done()
 		srv.Shutdown(context.Background())
 	}()
-	mode := "running agents"
+	mode := "running agents (" + mgr.RunnerKind + ")"
 	if *noRun {
 		mode = "monitor only"
 	}

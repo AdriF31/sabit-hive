@@ -934,3 +934,30 @@ func TestTelegramBotPromptingAndReporting(t *testing.T) {
 		t.Fatalf("expected auto-app reports routed to thread 77, got %+v", autoTargets)
 	}
 }
+
+func TestDualRunnerSelectionAndKiroRunner(t *testing.T) {
+	t.Setenv("SWARM_RUNNER", "")
+	t.Setenv("SWARM_AGY_BIN", "")
+	t.Setenv("SWARM_KIRO_BIN", "")
+
+	if got := resolveRunnerKind(t.TempDir(), "kiro"); got != "kiro" {
+		t.Fatalf("explicit kiro: got %q", got)
+	}
+	if got := resolveRunnerKind(t.TempDir(), "agy"); got != "agy" {
+		t.Fatalf("explicit agy: got %q", got)
+	}
+	t.Setenv("SWARM_KIRO_BIN", "/tmp/kiro-cli")
+	if got := resolveRunnerKind(t.TempDir(), ""); got != "kiro" {
+		t.Fatalf("SWARM_KIRO_BIN fallback: got %q", got)
+	}
+	t.Setenv("SWARM_RUNNER", "agy")
+	if got := resolveRunnerKind(t.TempDir(), ""); got != "agy" {
+		t.Fatalf("SWARM_RUNNER=agy: got %q", got)
+	}
+
+	fake, _ := filepath.Abs("testdata/fake-kiro.py")
+	st := checkKiro(fake)
+	if !st.OK || st.Runner != "kiro" {
+		t.Fatalf("checkKiro failed on fake-kiro.py: %+v", st)
+	}
+}

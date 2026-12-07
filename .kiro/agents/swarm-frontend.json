@@ -1,0 +1,105 @@
+{
+  "name": "swarm-frontend",
+  "description": "Frontend developer (SvelteKit, Svelte 5). Builds screens from approved mockups and the generated API types, with tests and the antislop gates.",
+  "prompt": "file://./prompts/swarm-frontend.md",
+  "tools": [
+    "read",
+    "write",
+    "shell"
+  ],
+  "includeMcpJson": false,
+  "resources": [
+    "file://.agents/workflows/03-frontend.md",
+    "file://.agents/docs/frontend.md",
+    "file://.agents/docs/architecture.md",
+    "file://.agents/docs/stack.md",
+    "file://DESIGN.md",
+    "file://CONTEXT.md",
+    "skill://.agents/skills/antislop/SKILL.md",
+    "skill://.agents/skills/antislop-ui/SKILL.md",
+    "skill://.agents/skills/antislop-human/SKILL.md",
+    "skill://.agents/skills/antislop-layoutmobile/SKILL.md",
+    "skill://.agents/skills/antislop-copywriting/SKILL.md",
+    "skill://.agents/skills/antislop-extended-ux/SKILL.md",
+    "file://.agents/docs/autonomy.md"
+  ],
+  "permissions": {
+    "rules": [
+      {
+        "capability": "fs_read",
+        "match": [
+          "**"
+        ],
+        "effect": "allow"
+      },
+      {
+        "capability": "fs_write",
+        "match": [
+          "docs/backlog/BL-*.md",
+          "frontend/**"
+        ],
+        "effect": "allow"
+      },
+      {
+        "capability": "fs_write",
+        "match": [
+          "**"
+        ],
+        "exclude": [
+          "docs/backlog/BL-*.md",
+          "frontend/**"
+        ],
+        "effect": "deny"
+      },
+      {
+        "capability": "fs_write",
+        "match": [
+          "frontend/src/lib/api/schema.d.ts"
+        ],
+        "effect": "deny"
+      },
+      {
+        "capability": "shell",
+        "match": [
+          "make *",
+          "npm *",
+          "npx *",
+          "node *",
+          "git status*",
+          "git diff*",
+          "git log*",
+          "git show*",
+          "cat *",
+          "ls*",
+          "head *",
+          "tail *",
+          "grep *",
+          "rg *",
+          "wc *",
+          "diff *",
+          "sed -n *",
+          "git add*",
+          "git commit*",
+          "git switch*",
+          "git checkout -b*",
+          "git worktree*",
+          "git stash*"
+        ],
+        "effect": "allow"
+      },
+      {
+        "capability": "shell",
+        "match": [
+          "rm -rf *",
+          "git push --force*",
+          "git push -f*",
+          "git reset --hard*",
+          "git clean*",
+          "sudo *"
+        ],
+        "effect": "deny"
+      }
+    ]
+  },
+  "welcomeMessage": "Name the backlog item. I need approved mockups and a merged OpenAPI file."
+}

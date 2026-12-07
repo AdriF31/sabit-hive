@@ -1,6 +1,6 @@
 # Sabit Hive (the agent swarm)
 
-Nine Antigravity agents in `.agents/agents/*/agent.md`, one per role, run by a small scheduler (`tools/swarm`) that also serves a web monitor and an optional Telegram bot. The scheduler is plain Go with no model calls: it reads the backlog, starts the agent that owns the next step as its own `agy -p` process, and records everything that happens. The user gives goals and answers urgent escalations (via web monitor or Telegram). Nothing else needs them. See `autonomy.md`.
+Nine agents (`.agents/agents/*/agent.md` for Antigravity `agy`, and `.kiro/agents/*.json` for Kiro `kiro-cli`), one per role, run by a small scheduler (`tools/swarm`) that also serves a web monitor and an optional Telegram bot. The scheduler is plain Go with no model calls: it reads the backlog, starts the agent that owns the next step as its own `agy -p` or `kiro-cli chat` process (configured via `SWARM_RUNNER=auto|agy|kiro` or `--runner`), and records everything that happens. The user gives goals and answers urgent escalations (via web monitor or Telegram). Nothing else needs them. See `autonomy.md`.
 
 ## Projects
 
@@ -57,7 +57,7 @@ make hive            # agents + monitor at http://127.0.0.1:7777 (+ Telegram bot
 make hive-monitor    # monitor only, starts no agents and no Telegram bot
 ```
 
-If `agy` is not on `$PATH`, set `SWARM_AGY_BIN` in `.env` (for example `/Users/<user>/.gemini/bin/agy`). Custom agent definitions in `.agents/agents/*/agent.md` must declare `tools:` (`read_file`, `write_file`, `edit_file`, `run_command`) in YAML frontmatter so `agy` exposes write and shell tools.
+If `agy` or `kiro-cli` is not on `$PATH`, set `SWARM_AGY_BIN` or `SWARM_KIRO_BIN` in `.env` (and optionally `SWARM_RUNNER=auto|agy|kiro`, or `--runner`). Custom agent definitions in `.agents/agents/*/agent.md` (for `agy`) must declare `tools:` (`read_file`, `write_file`, `edit_file`, `run_command`) in YAML frontmatter, while `.kiro/agents/*.json` configures `kiro-cli`.
 
 - **Agents:** who is running what, and the last thing they said.
 - **Feed:** every message, tool call, tool result, handoff, question and answer, live. Filter by agent, item or run. Tool calls are off by default.
@@ -92,7 +92,7 @@ For groups, disable Group Privacy in `@BotFather` (`/setprivacy` → `Disable`) 
 
 - `swarm-qa` runs `make verify STRICT=1` itself. A developer's pasted output is not accepted.
 - `make trace-check` fails when a requirement is not linked to its mockups, `operationId`s and tests.
-- `make backlog` lists items. `make hive-test` tests the scheduler against a fake `kiro-cli` and uses no credits.
+- `make backlog` lists items. `make hive-test` tests the scheduler against fake `agy` and `kiro-cli` runners and uses no credits.
 
 ## Limits
 

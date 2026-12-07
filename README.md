@@ -1,8 +1,8 @@
 # Sabit Hive
 
-Sabit Hive is a team of nine Antigravity agents that builds software on its own: a product owner, business analyst, designer, architect, backend and frontend developers, QA, a technical writer for end-user docs, and an executor that carries out your replies to escalations. You give it a goal. It plans, specifies, designs, builds, verifies and documents, and it stops to ask you only when something is urgent. A web monitor (and optional Telegram bot) shows every message, tool call and handoff as it happens.
+Sabit Hive is a team of nine AI agents that builds software on its own: a product owner, business analyst, designer, architect, backend and frontend developers, QA, a technical writer for end-user docs, and an executor that carries out your replies to escalations. You give it a goal. It plans, specifies, designs, builds, verifies and documents, and it stops to ask you only when something is urgent. A web monitor (and optional Telegram bot) shows every message, tool call and handoff as it happens.
 
-It is built on [Antigravity CLI](https://antigravity.google) (`agy`) and on a spec-first Go + SvelteKit project template (described in the second half of this file). Sabit Hive is made for [Sabit](https://sabitcommunity.org). "Runs on Antigravity CLI" is a description, not an endorsement.
+It is built on [Antigravity CLI](https://antigravity.google) (`agy`) or [Kiro CLI](https://kiro.dev) (`kiro-cli`), and on a spec-first Go + SvelteKit project template (described in the second half of this file). Sabit Hive is made for [Sabit](https://sabitcommunity.org).
 
 ## How it works
 
@@ -16,7 +16,7 @@ goal ─▶ PO plans backlog items
 
 0. You create a **project** in the monitor. It is a copy of the template in `~/sabit-hive-project/<name>`, with its own backlog, git repo and ports. See `.agents/docs/projects.md`.
 1. You add a **goal** to a project in the monitor.
-2. A small scheduler (plain Go, no model calls) reads `docs/backlog/` and starts the agent that owns the next step as its own `agy -p` process.
+2. A small scheduler (plain Go, no model calls) reads `docs/backlog/` and starts the agent that owns the next step as its own `agy -p` (or `kiro-cli chat`) process.
 3. Each agent reads its backlog item, does its part, appends a handoff row, and sets the item's `stage`, `owner` and `status`. The backlog file is the only channel between agents.
 4. `swarm-po` approves requirements, mockups, ADRs and UAT on your behalf, after reading the actual files. `swarm-qa` independently runs `make verify STRICT=1`.
 5. Decisions the team makes for you are recorded in `docs/decisions/`, with guesses marked as assumptions.
@@ -35,11 +35,11 @@ goal ─▶ PO plans backlog items
 | `swarm-tech-writer` | Handbook, tutorials, FAQ, release notes, checked against a running build | `docs/user/` |
 | `swarm-master` | Carries out your reply to an escalation: deploy, migration, environment fix, credentials into `.env*`. Never force-pushes or deletes volumes | backlog item, `docs/decisions/`, `.env`, `.env.uat`, `.env.prod` |
 
-Write scopes and safety rules are defined in each agent's `.agents/agents/*/agent.md` file (including explicit `tools:` in YAML frontmatter). Agent ids and `tools/swarm/` keep the older name `swarm`; the product name is Sabit Hive.
+Write scopes and safety rules are defined in `.agents/agents/*/agent.md` (for Antigravity, with explicit `tools:` in YAML frontmatter) and `.kiro/agents/*.json` (for Kiro). Agent ids and `tools/swarm/` keep the older name `swarm`; the product name is Sabit Hive.
 
 ## Requirements
 
-- [Antigravity CLI](https://antigravity.google) (`agy`), authenticated (run `agy` once to sign in, and `agy install` if not on `PATH`, or set `SWARM_AGY_BIN`). Agents spend your Antigravity quota.
+- [Antigravity CLI](https://antigravity.google) (`agy`, authenticated) **or** [Kiro CLI](https://kiro.dev) 3.x (`kiro-cli login`). Set `SWARM_RUNNER=auto|agy|kiro` (or `--runner`), and `SWARM_AGY_BIN` / `SWARM_KIRO_BIN` if not on `PATH`.
 - Go 1.23 or newer for the scheduler; Go 1.24, Node.js 22, npm and Docker for the application the agents build.
 - `make`, `git`, `python3`.
 
@@ -63,7 +63,7 @@ make hive-restart    # rebuilds first: git pull && make hive-restart
 make hive-uninstall  # removes the service, keeps your settings
 ```
 
-Settings live in `~/.config/sabit-hive/env` (created on install; restart after editing). `PATH` is copied from the shell that ran the install, so `agy`, `go`, `node`, `docker` and `make` must be on it. Other keys: `HIVE_ADDR` (default `127.0.0.1:7777`), `HIVE_ARGS` (for example `--no-run`), `SWARM_TOKEN`, `SWARM_AGY_BIN`. The service restarts itself after a crash. Logs are in `~/.local/state/sabit-hive/hive.log` on Linux and `~/Library/Logs/sabit-hive.log` on macOS. A service started with credits uncapped keeps spending them, so set `maxCredits` first.
+Settings live in `~/.config/sabit-hive/env` (created on install; restart after editing). `PATH` is copied from the shell that ran the install, so `agy` (or `kiro-cli`), `go`, `node`, `docker` and `make` must be on it. Other keys: `HIVE_ADDR` (default `127.0.0.1:7777`), `HIVE_ARGS` (for example `--no-run`), `SWARM_TOKEN`, `SWARM_RUNNER`, `SWARM_AGY_BIN`, `SWARM_KIRO_BIN`. The service restarts itself after a crash. Logs are in `~/.local/state/sabit-hive/hive.log` on Linux and `~/Library/Logs/sabit-hive.log` on macOS. A service started with credits uncapped keeps spending them, so set `maxCredits` first.
 
 On Linux the service stops at logout unless lingering is on: `sudo loginctl enable-linger $USER`. The install prints this when it applies. The macOS branch has not been run on a Mac.
 
@@ -86,12 +86,12 @@ Other ways to run it:
 |---|---|
 | `make hive` | Team plus monitor on `127.0.0.1:7777` (plus Telegram bot if configured) |
 | `make hive-monitor` | Monitor only: reads every project's backlog and event log, starts no agents and no Telegram bot |
-| `make hive-test` | Tests the scheduler and the monitor against a fake `agy` runner. Spends no credits |
+| `make hive-test` | Tests the scheduler and the monitor against fake `agy` and `kiro-cli` runners. Spends no credits |
 | `make backlog` | Lists backlog items by stage, owner and status |
 | `make trace-check` | Fails when a requirement is not linked to its mockups, operations and tests |
-| `agy --agent swarm-ba` | Run one agent by hand; name the backlog item in your first message |
+| `agy --agent swarm-ba` | Run one agent by hand (`kiro-cli chat --agent swarm-ba` for Kiro); name the backlog item in your first message |
 
-Flags (run from `tools/swarm`): `go run . --root ../.. --addr 127.0.0.1:7777 [--no-run]`.
+Flags (run from `tools/swarm`): `go run . --root ../.. --addr 127.0.0.1:7777 [--no-run] [--runner auto|agy|kiro]`.
 
 ## The monitor
 
@@ -138,7 +138,7 @@ Reply in the banner. Your reply is written to the item's handoff log and `swarm-
 
 The other fields are copied into each new project's own `swarm.config.json`, so a project can differ.
 
-Environment variables: `SWARM_AGY_BIN` (path to `agy`, default `agy`), `SWARM_TOKEN` (see below), `TELEGRAM_BOT_TOKEN`, and `TELEGRAM_ALLOWED_CHAT_IDS`.
+Environment variables: `SWARM_RUNNER` (`auto`, `agy`, or `kiro`), `SWARM_AGY_BIN` (path to `agy`), `SWARM_KIRO_BIN` (path to `kiro-cli`), `SWARM_TOKEN` (see below), `TELEGRAM_BOT_TOKEN`, and `TELEGRAM_ALLOWED_CHAT_IDS`.
 
 ## Telegram bot
 
@@ -172,7 +172,8 @@ Goals you submit land in `docs/backlog/goals/`. Agents ask each other questions 
 
 | Symptom | Likely cause and fix |
 |---|---|
-| Nothing starts | `agy` is not authenticated or not on `PATH`. Run `agy` to sign in, and set `SWARM_AGY_BIN` in `.env` (e.g. `~/.gemini/bin/agy`) if needed |
+| Nothing starts | `agy` / `kiro-cli` is not authenticated or not on `PATH`. Run `agy` (or `kiro-cli login`), and set `SWARM_AGY_BIN` / `SWARM_KIRO_BIN` in `.env` if needed |
+| Kiro fails with `Mode 'swarm-*' not found` | Installed `kiro-cli` is older than 3.x (v3 agent format is unsupported on 2.x). Run `kiro-cli update` to upgrade to 3.x, or switch to `SWARM_RUNNER=agy` |
 | An agent says it has no write/edit/shell tools | Check that `.agents/agents/<agent>/agent.md` lists `tools:` (`read_file`, `write_file`, `edit_file`, `run_command`) in its YAML frontmatter |
 | Item escalated with E5 | Three runs changed nothing. Read the item's last handoff row and the feed, fix the cause, then reply in the banner |
 | "Goal ... was not planned" | The PO could not plan it. Check the feed, then **Retry** |
@@ -183,7 +184,8 @@ Goals you submit land in `docs/backlog/goals/`. Agents ask each other questions 
 ## Repository additions
 
 ```
-.agents/agents/           the nine agents (`agent.md`) and their prompts
+.agents/agents/           the nine Antigravity agents (`agent.md`) and their prompts
+.kiro/agents/             the nine Kiro agents (v3 JSON) and their prompts
 .agents/docs/swarm.md     roles, lifecycle, protocol
 .agents/docs/autonomy.md  who approves, escalation codes E1-E7
 .agents/workflows/05-user-docs.md   the post-UAT documentation workflow
@@ -199,7 +201,7 @@ scripts/db.sh             database access for make targets (shared or own compos
 
 ## Known limits
 
-- The scheduler and monitor are tested against a fake `agy` runner, and initial real runs were observed. A full goal through every stage on real agents has not been run.
+- The scheduler and monitor are tested against fake `agy` and `kiro-cli` runners, and initial real runs were observed. A full goal through every stage on real agents has not been run.
 - `parallel` above 1 is untested.
 - The monitor was checked in Chrome only, with automated accessibility tests (axe-core) and no screen-reader pass.
 - Autonomy removes your approvals, not the checks: the PO reviews files and QA verifies independently. Read `docs/decisions/` for the assumptions the team made.

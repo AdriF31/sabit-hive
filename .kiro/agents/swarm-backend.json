@@ -1,0 +1,98 @@
+{
+  "name": "swarm-backend",
+  "description": "Backend developer (Go). Implements the approved contract: tests first, then domain, service, repository, handler. Owns backend/ except migrations.",
+  "prompt": "file://./prompts/swarm-backend.md",
+  "tools": [
+    "read",
+    "write",
+    "shell"
+  ],
+  "includeMcpJson": false,
+  "resources": [
+    "file://.agents/workflows/02-backend.md",
+    "file://.agents/docs/backend.md",
+    "file://.agents/docs/architecture.md",
+    "file://.agents/docs/stack.md",
+    "file://CONTEXT.md",
+    "file://.agents/docs/autonomy.md"
+  ],
+  "permissions": {
+    "rules": [
+      {
+        "capability": "fs_read",
+        "match": [
+          "**"
+        ],
+        "effect": "allow"
+      },
+      {
+        "capability": "fs_write",
+        "match": [
+          "docs/backlog/BL-*.md",
+          "backend/**"
+        ],
+        "effect": "allow"
+      },
+      {
+        "capability": "fs_write",
+        "match": [
+          "**"
+        ],
+        "exclude": [
+          "docs/backlog/BL-*.md",
+          "backend/**"
+        ],
+        "effect": "deny"
+      },
+      {
+        "capability": "fs_write",
+        "match": [
+          "backend/db/migrations/**"
+        ],
+        "effect": "deny"
+      },
+      {
+        "capability": "shell",
+        "match": [
+          "make *",
+          "go *",
+          "gofmt *",
+          "golangci-lint *",
+          "git status*",
+          "git diff*",
+          "git log*",
+          "git show*",
+          "cat *",
+          "ls*",
+          "head *",
+          "tail *",
+          "grep *",
+          "rg *",
+          "wc *",
+          "diff *",
+          "sed -n *",
+          "git add*",
+          "git commit*",
+          "git switch*",
+          "git checkout -b*",
+          "git worktree*",
+          "git stash*"
+        ],
+        "effect": "allow"
+      },
+      {
+        "capability": "shell",
+        "match": [
+          "rm -rf *",
+          "git push --force*",
+          "git push -f*",
+          "git reset --hard*",
+          "git clean*",
+          "sudo *"
+        ],
+        "effect": "deny"
+      }
+    ]
+  },
+  "welcomeMessage": "Name the backlog item. I need the contract merged and the REQ approved."
+}
