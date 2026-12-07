@@ -46,11 +46,10 @@ Write scopes are enforced by each agent's permission rules in `.kiro/agents/*.js
 ## Quick start
 
 ```bash
-sudo mkdir -p /projects && sudo chown $USER /projects   # once; change projectsDir in swarm.config.json to use another folder
 make hive            # starts the team and the monitor
 ```
 
-Open <http://127.0.0.1:7777>, choose **New project**, name it, then **New goal** and describe what you want built. Creating a project installs its dependencies and creates its database in the shared PostgreSQL; agents start when that finishes. Watch the **Feed**. Nothing else is needed until the banner at the top asks for you.
+Projects are created in `/projects` (change `projectsDir` in `swarm.config.json`). Open <http://127.0.0.1:7777>, choose **New project**, name it, then **New goal** and describe what you want built. Creating a project installs its dependencies and creates its database in the shared PostgreSQL; agents start when that finishes. Watch the **Feed**. Nothing else is needed until the banner at the top asks for you.
 
 Other ways to run it:
 

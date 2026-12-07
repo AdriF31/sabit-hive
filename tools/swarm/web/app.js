@@ -129,7 +129,7 @@ async function selectProject(name) {
     const m = projectsMeta;
     $("no-project-text").textContent = m.monitorOnly ? "This monitor is read-only, and nothing was found in " + m.dir + "."
       : m.dirExists ? `Each project gets its own folder in ${m.dir}, its own goals and its own agents.`
-      : `${m.dir} does not exist. Create it once: sudo mkdir -p ${m.dir} && sudo chown $USER ${m.dir}`;
+      : `${m.dir} does not exist or is not writable.`;
     $("no-project-new").hidden = m.monitorOnly;
     $("toggle-run").hidden = true;
     $("new-goal").hidden = true;

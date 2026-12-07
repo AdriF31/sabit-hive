@@ -238,7 +238,7 @@ func (m *Manager) Create(name string) (*Project, error) {
 		return nil, fmt.Errorf("name must be 3-32 characters: lowercase letters, digits and hyphens, starting with a letter")
 	}
 	if err := os.MkdirAll(m.Dir, 0o755); err != nil {
-		return nil, fmt.Errorf("cannot create %s (%v). Create it once: sudo mkdir -p %s && sudo chown $USER %s", m.Dir, err, m.Dir, m.Dir)
+		return nil, fmt.Errorf("cannot create %s: %v", m.Dir, err)
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()

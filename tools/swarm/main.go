@@ -49,7 +49,7 @@ func main() {
 		log.Fatalf("projects: %v", err)
 	}
 	if _, err := os.Stat(mgr.Dir); err != nil {
-		log.Printf("projects directory %s does not exist yet. Create it once: sudo mkdir -p %s && sudo chown $USER %s", mgr.Dir, mgr.Dir, mgr.Dir)
+		log.Printf("projects directory %s does not exist", mgr.Dir)
 	}
 	if !*noRun {
 		go mgr.Watch(ctx)

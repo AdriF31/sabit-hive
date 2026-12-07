@@ -13,7 +13,7 @@ Monitor header, **New project**, then a name (3-32 characters: lowercase letters
 5. Runs `git init` and a first commit.
 6. Pauses the project and runs `make setup` then `make db-up` in it. When both pass it resumes. If one fails, the project stays paused with a **Retry setup** button and the output in the feed.
 
-`/projects` must exist and be writable by the user running the scheduler. Create it once: `sudo mkdir -p /projects && sudo chown $USER /projects`. Change the location with `projectsDir` in `swarm.config.json`.
+`/projects` must exist and be writable by the user running the scheduler. Change the location with `projectsDir` in `swarm.config.json`.
 
 ## Shared Postgres
 
