@@ -151,6 +151,10 @@ The Telegram adapter (`tools/swarm/telegram.go`) runs in-process inside `make hi
 2. For group chats, disable Group Privacy in `@BotFather` (`/setprivacy` → `Disable`) or make the bot a group admin so plain-text messages can create goals without `/goal`.
 3. Start with `make hive`. Available commands: `/projects`, `/use`, `/newproject`, `/settopic`, `/topicinfo`, `/goal`, `/status`, `/reply`, `/retry`, `/pause`, `/resume`. Project deletion (`remove` / `purge`) is currently only in the web monitor.
 
+## FigCraft integration
+
+`swarm-ux` can connect to [FigCraft](https://github.com/storytold/figcraft) (`FigCraft.app` 0.20.0+ via `figcraft-cli mcp`) on both `agy` and `kiro-cli` to author designs live, save `docs/design/design.figcraft`, and export full-page `preview.png` renders into `docs/design/mockups/MK-###-slug/` (shown in `INDEX.md` and the monitor's **Docs → Mockup gallery**). See [.agents/docs/figcraft.md](.agents/docs/figcraft.md) for setup and folder-root alignment.
+
 ## Working with the backlog
 
 A backlog item is `docs/backlog/BL-###-slug.md`, copied from `_template.md`. You normally never write one; the PO does. Its front matter drives everything:

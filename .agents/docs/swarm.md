@@ -57,7 +57,7 @@ make hive            # agents + monitor at http://127.0.0.1:7777 (+ Telegram bot
 make hive-monitor    # monitor only, starts no agents and no Telegram bot
 ```
 
-If `agy` or `kiro-cli` is not on `$PATH`, set `SWARM_AGY_BIN` or `SWARM_KIRO_BIN` in `.env` (and optionally `SWARM_RUNNER=auto|agy|kiro`, or `--runner`). Custom agent definitions in `.agents/agents/*/agent.md` (for `agy`) must declare `tools:` (`read_file`, `write_file`, `edit_file`, `run_command`) in YAML frontmatter, while `.kiro/agents/*.json` configures `kiro-cli`.
+If `agy` or `kiro-cli` is not on `$PATH`, set `SWARM_AGY_BIN` or `SWARM_KIRO_BIN` in `.env` (and optionally `SWARM_RUNNER=auto|agy|kiro`, or `--runner`). Custom agent definitions in `.agents/agents/*/agent.md` (for `agy`) must declare `tools:` (`read_file`, `write_file`, `edit_file`, `run_command`) in YAML frontmatter, while `.kiro/agents/*.json` configures `kiro-cli`. For `swarm-ux` FigCraft MCP integration (`figcraft-cli` + `FigCraft.app`), see `figcraft.md`.
 
 - **Agents:** who is running what, and the last thing they said.
 - **Feed:** every message, tool call, tool result, handoff, question and answer, live. Filter by agent, item or run. Tool calls are off by default.
