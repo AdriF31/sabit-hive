@@ -33,13 +33,19 @@ type Runner interface {
 	Run(ctx context.Context, runID string, spec RunSpec, emit func(Event)) RunResult
 }
 
-// AgyStatus (alias for CLIStatus) reports whether the selected agent CLI is usable.
-type AgyStatus struct {
+// CLIStatus reports whether an agent CLI is usable.
+type CLIStatus struct {
 	OK      bool   `json:"ok"`
 	Runner  string `json:"runner,omitempty"`
 	Version string `json:"version"`
 	Message string `json:"message,omitempty"`
 }
+
+// AgyStatus reports whether the installed agy CLI can run the agents.
+type AgyStatus = CLIStatus
+
+// KiroStatus reports whether the installed kiro-cli can run the agents.
+type KiroStatus = CLIStatus
 
 // resolveRunnerKind picks "agy" or "kiro" from an explicit setting (flag or SWARM_RUNNER),
 // environment variables, PATH lookup, and available agent definitions under hiveRoot.

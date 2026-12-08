@@ -75,6 +75,8 @@ type Manager struct {
 	NewRunner  func(root string) Runner
 	// Setup prepares a new project (dependencies, shared database). Replaceable in tests.
 	Setup func(p *Project) error
+	// CheckKiro tests the installed kiro-cli. Replaceable in tests.
+	CheckKiro func() KiroStatus
 	// CheckAgy tests the installed agy CLI. Replaceable in tests.
 	CheckAgy func() AgyStatus
 	// DropDB removes the project's database and role. Replaceable in tests.
@@ -84,30 +86,50 @@ type Manager struct {
 	mu       sync.Mutex
 	projects map[string]*Project
 
+	kmu    sync.Mutex
+	kiro   KiroStatus
+	kiroAt time.Time
+
 	amu   sync.Mutex
 	agy   AgyStatus
 	agyAt time.Time
 }
 
+func cachedCLIStatus(noRun bool, mu *sync.Mutex, cached *CLIStatus, at *time.Time, check func() CLIStatus, label string) CLIStatus {
+	if noRun || check == nil {
+		return CLIStatus{OK: true}
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if time.Since(*at) > 30*time.Second {
+		was := *cached
+		*cached, *at = check(), time.Now()
+		if !cached.OK && cached.Message != was.Message {
+			log.Printf("%s: %s", label, cached.Message)
+		}
+	}
+	return *cached
+}
+
+// Kiro returns the kiro-cli status, re-checked at most every 30 seconds so that
+// updating the CLI takes effect without restarting the hive.
+func (m *Manager) Kiro() KiroStatus {
+	return cachedCLIStatus(m.NoRun, &m.kmu, &m.kiro, &m.kiroAt, m.CheckKiro, "kiro-cli")
+}
+
 // Agy returns the agy CLI status, re-checked at most every 30 seconds so that
 // updating the CLI takes effect without restarting the hive.
 func (m *Manager) Agy() AgyStatus {
-	if m.NoRun || m.CheckAgy == nil {
-		return AgyStatus{OK: true}
-	}
-	m.amu.Lock()
-	defer m.amu.Unlock()
-	if time.Since(m.agyAt) > 30*time.Second {
-		was := m.agy
-		m.agy, m.agyAt = m.CheckAgy(), time.Now()
-		if !m.agy.OK && m.agy.Message != was.Message {
-			log.Printf("%s: %s", firstNonEmpty(m.RunnerKind, "cli"), m.agy.Message)
-		}
-	}
-	return m.agy
+	return cachedCLIStatus(m.NoRun, &m.amu, &m.agy, &m.agyAt, m.CheckAgy, "agy")
 }
 
 func (m *Manager) gate() string {
+	if m.RunnerKind == "kiro" {
+		if s := m.Kiro(); !s.OK {
+			return s.Message
+		}
+		return ""
+	}
 	if s := m.Agy(); !s.OK {
 		return s.Message
 	}
@@ -123,7 +145,8 @@ func newManager(ctx context.Context, hive string, cfg Config, noRun bool) *Manag
 		NewRunner: func(root string) Runner { return newRunnerForKind(kind, root) },
 		Setup:     defaultSetup,
 		DropDB:    defaultDropDB,
-		CheckAgy:  func() AgyStatus { return checkCLIForKind(kind) },
+		CheckKiro: func() KiroStatus { return checkKiro(kiroBin()) },
+		CheckAgy:  func() AgyStatus { return checkAgy(agyBin()) },
 		projects:  map[string]*Project{},
 	}
 }
@@ -132,7 +155,9 @@ func newManager(ctx context.Context, hive string, cfg Config, noRun bool) *Manag
 func (m *Manager) SetRunnerKind(kind string) {
 	m.RunnerKind = kind
 	m.NewRunner = func(root string) Runner { return newRunnerForKind(kind, root) }
-	m.CheckAgy = func() AgyStatus { return checkCLIForKind(kind) }
+	m.kmu.Lock()
+	m.kiroAt = time.Time{}
+	m.kmu.Unlock()
 	m.amu.Lock()
 	m.agyAt = time.Time{}
 	m.amu.Unlock()

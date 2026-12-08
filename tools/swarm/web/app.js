@@ -235,10 +235,11 @@ function renderAlerts() {
   const out = [];
   const info = projects.find((p) => p.name === cur);
   const setup = info ? info.setup : "";
-  const agy = projectsMeta.agy;
-  if (agy && !agy.ok) {
-    out.push(h("div", { class: "alert", role: "alert", "data-key": "agy:" + agy.message },
-      h("strong", {}, "Agents are on hold"), agy.message));
+  for (const [key, cli] of [["kiro", projectsMeta.kiro], ["agy", projectsMeta.agy]]) {
+    if (cli && !cli.ok) {
+      out.push(h("div", { class: "alert", role: "alert", "data-key": key + ":" + cli.message },
+        h("strong", {}, "Agents are on hold"), cli.message));
+    }
   }
   if (setup === "running") {
     out.push(h("div", { class: "alert warn", role: "status", "data-key": "setup:running" },

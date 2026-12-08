@@ -89,7 +89,7 @@ skills-update: ## Refresh vendored antislop skills
 backlog: ## List backlog items (stage, owner, status)
 	./scripts/backlog-list.sh
 
-hive: ## Run Sabit Hive: the agent team and its monitor (http://127.0.0.1:7777). Needs agy CLI authenticated
+hive: ## Run Sabit Hive: the agent team and its monitor (http://127.0.0.1:7777). Needs agy or kiro-cli logged in
 	cd tools/swarm && go run . --root ../..
 hive-monitor: ## Monitor only, starts no agents
 	cd tools/swarm && go run . --root ../.. --no-run
