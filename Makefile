@@ -10,8 +10,11 @@ SPECTRAL         := @stoplight/spectral-cli@6.17.1
 
 .DEFAULT_GOAL := help
 ENV_FILE ?= .env.prod
-PROD := ENV_FILE=$(ENV_FILE) ./scripts/compose-prod.sh
-PROD_PROFILES := $(if $(WITH_DB),--profile bundled-db) $(if $(WITH_WEB),--profile web)
+PROD := ENV_FILE=$(ENV_FILE) ./scripts/prod-run.sh
+TAG ?= $(shell git rev-parse --short HEAD 2>/dev/null || echo local)
+REL := dist/releases/$(TAG)
+PM2_NAME ?= $(notdir $(CURDIR))
+export PM2_NAME WITH_WEB
 
 .PHONY: prod-build prod-migrate prod-up prod-down prod-logs prod-ps help init setup dev dev-api dev-web db-up db-down migrate-up migrate-down migrate-new gen db-ddl db-ddl-check \
         lint lint-api lint-web test test-api test-web docs-lint docs-serve mockups-index skills-update trace-check backlog hive hive-monitor hive-test hive-install hive-uninstall hive-start hive-stop hive-restart hive-status hive-logs verify
@@ -118,15 +121,22 @@ verify: ## The DoD gate (STRICT=1 or CI set: a skipped db-ddl-check fails)
 	  elif [ -n "$(STRICT)$(CI)" ]; then echo "FAIL db-ddl-check cannot run: db is not running (STRICT/CI is set). Run: make db-up migrate-up"; exit 1; \
 	  else echo "SKIPPED db-ddl-check (db not running: make db-up migrate-up). Set STRICT=1 to make this a failure."; fi
 
-prod-build: ## Build UAT/prod images (ENV_FILE=.env.uat|.env.prod, WITH_WEB=1 adds the web image)
-	$(PROD) $(PROD_PROFILES) build api migrate $(if $(WITH_WEB),web)
-prod-migrate: ## Apply migrations with the migrate image
-	$(PROD) run --rm migrate up
-prod-up: ## Start the API (WITH_WEB=1 adds the web app, WITH_DB=1 the bundled database)
-	$(PROD) $(PROD_PROFILES) up -d --wait $(if $(WITH_DB),db) api $(if $(WITH_WEB),web)
-prod-down: ## Stop UAT/prod containers (data volume kept)
-	$(PROD) --profile bundled-db --profile web --profile tools down
-prod-logs: ## Follow API (and web) logs
-	$(PROD) --profile web logs -f api web
-prod-ps: ## Show UAT/prod container status
-	$(PROD) --profile bundled-db --profile web ps
+prod-build: ## Build a release into dist/releases/$(TAG) (WITH_WEB=1 adds the SvelteKit server)
+	mkdir -p $(REL)
+	cd backend && CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o ../$(REL)/api ./cmd/api
+	cp -r backend/db/migrations $(REL)/migrations
+	$(if $(WITH_WEB),cd frontend && npm ci && npm run build && cd .. && mkdir -p $(REL)/web && cp -r frontend/build frontend/package.json frontend/package-lock.json $(REL)/web/ && cd $(REL)/web && npm ci --omit=dev)
+prod-migrate: ## Apply the release's migrations with goose (run before prod-up)
+	@test -d $(REL)/migrations || { echo "no release $(TAG): run make prod-build first"; exit 1; }
+	$(PROD) sh -c 'goose -dir $(REL)/migrations postgres "$$DATABASE_URL" up'
+prod-up: ## Point dist/current at TAG and start or reload pm2 (rollback: make prod-up TAG=<old>)
+	@test -x $(REL)/api || { echo "no release $(TAG): run make prod-build first"; exit 1; }
+	ln -sfn releases/$(TAG) dist/current
+	$(PROD) pm2 startOrReload ecosystem.config.cjs --update-env
+	$(PROD) pm2 save
+prod-down: ## Stop and remove this app's pm2 processes (releases and data kept)
+	-$(PROD) pm2 delete $(PM2_NAME)-api $(PM2_NAME)-web
+prod-logs: ## Follow pm2 logs for this app
+	$(PROD) pm2 logs $(PM2_NAME)
+prod-ps: ## Show pm2 status
+	$(PROD) pm2 list
