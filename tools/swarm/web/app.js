@@ -691,8 +691,8 @@ async function renderGallery(view) {
   try {
     const r = await fetch(docUrl("docs/design/mockups/INDEX.md"));
     if (r.ok) for (const l of (await r.text()).split("\n")) {
-      const m = l.match(/^\|\s*\[(MK-\d+)\]\(([^)]+)\)\s*\|\s*([^|]*)\|\s*([^|]*)\|\s*([^|]*)\|/);
-      if (m) meta.set(m[1], { title: m[3].trim(), status: m[4].trim(), req: m[5].trim() });
+      const m = l.match(/^\|\s*\[(MK-\d+)\]\(([^)]+)\)(?:\s*\(\[preview\]\(([^)]+)\)\))?\s*\|\s*([^|]*)\|\s*([^|]*)\|\s*([^|]*)\|/);
+      if (m) meta.set(m[1], { preview: m[3] ? "docs/design/mockups/" + m[3].trim() : "", title: m[4].trim(), status: m[5].trim(), req: m[6].trim() });
     }
   } catch (e) { /* index is optional */ }
   if (docPath !== "view:gallery") return;
@@ -701,12 +701,17 @@ async function renderGallery(view) {
     const id = (d.path.match(/(MK-\d+)/) || [])[1] || d.path;
     const m = meta.get(id) || {};
     const notes = docs.find((x) => x.path === d.path.replace(/index\.html$/, "notes.md"));
+    const thumb = m.preview
+      ? h("img", { src: docUrl(m.preview), alt: id + " preview", loading: "lazy" })
+      : h("iframe", { src: docUrl(d.path), sandbox: "", tabindex: "-1", title: "", loading: "lazy", "aria-hidden": "true" });
     return h("li", { class: "card" },
-      h("button", { type: "button", class: "thumb", "aria-label": "Open " + id, onclick: () => showDoc(d.path) },
-        h("iframe", { src: docUrl(d.path), sandbox: "", tabindex: "-1", title: "", loading: "lazy", "aria-hidden": "true" })),
+      h("button", { type: "button", class: "thumb", "aria-label": "Open " + id, onclick: () => showDoc(d.path) }, thumb),
       h("div", { class: "cap" }, h("strong", {}, id + " " + (m.title || "")),
         h("span", { class: "meta" }, [m.status, m.req].filter(Boolean).join(" · ")),
-        notes ? h("a", { href: "#doc=" + encodeURIComponent(notes.path), onclick: (ev) => { ev.preventDefault(); showDoc(notes.path); } }, "Notes") : null));
+        h("span", { class: "meta" },
+          notes ? h("a", { href: "#doc=" + encodeURIComponent(notes.path), onclick: (ev) => { ev.preventDefault(); showDoc(notes.path); } }, "Notes") : null,
+          notes && m.preview ? " · " : null,
+          m.preview ? h("a", { href: docUrl(m.preview), target: "_blank", rel: "noopener" }, "Preview PNG") : null)));
   });
   view.replaceChildren(h("header", { class: "doc-head" }, h("strong", {}, "Mockup gallery"), h("span", { class: "meta" }, plural(shots.length, "mockup"))), h("ul", { class: "gallery" }, cards));
 }
