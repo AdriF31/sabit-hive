@@ -37,7 +37,7 @@ make backlog      # backlog items by stage, owner, status
 make hive        # run the agent team + web monitor on http://127.0.0.1:7777
 ```
 
-Other targets: `make prod-build|prod-migrate|prod-up` (UAT/prod container, see `deployment.md`), `make gen` (sqlc + TS API types), `make db-ddl` (dump schema to `docs/database/schema.sql`), `make mockups-index`. See `Makefile`.
+Other targets: `make prod-build|prod-migrate|prod-up` (UAT/prod under pm2, see `deployment.md`), `make gen` (sqlc + TS API types), `make db-ddl` (dump schema to `docs/database/schema.sql`), `make mockups-index`. See `Makefile`.
 
 ## Workflows (`.agents/workflows/`)
 
@@ -62,7 +62,7 @@ Order: `mockup` (if needed) → `01-spec` → `02-backend` → `03-frontend` →
 | `frontend.md` | Writing Svelte: runes, state, services, components, testing |
 | `docs-standards.md` | ERD, DDL, diagrams, OpenAPI, ADR, requirement formats |
 | `workflow.md` | Branching, commits, PR template, definition of done |
-| `deployment.md` | Building, migrating and running the backend container on UAT/production |
+| `deployment.md` | Building, migrating and running the API and web app under pm2 on UAT/production |
 | `swarm.md` | Running the agent team (`.agents/agents/`, `.kiro/agents/`): roles, backlog items, scheduler, web monitor |
 | `projects.md` | Many projects from one monitor: where they live, shared Postgres, ports, sessions |
 | `autonomy.md` | The user is not available: who approves, what is escalated (E1-E7), decision records |

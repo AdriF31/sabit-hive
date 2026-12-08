@@ -324,7 +324,7 @@ scripts/  Makefile  docker-compose.yml  .env.example
 | `make docs-serve` | Serve the API reference at :8081 |
 | `make mockups-index` | Rebuild `docs/design/mockups/INDEX.md` |
 | `make skills-update` | Refresh the vendored antislop skills |
-| `make prod-build` / `prod-migrate` / `prod-up` | Build, migrate and start the UAT/production container (see below) |
+| `make prod-build` / `prod-migrate` / `prod-up` | Build a release, migrate, and start it under pm2 (see below) |
 | `make verify` | Generated-code check, lint, tests, API lint, schema drift check |
 
 ### Rules the agent follows
@@ -353,18 +353,18 @@ The backend does not read the auth variables until `REQ-001` is implemented.
 
 ### Deploying to UAT or production
 
-Local development is unchanged. For UAT or production, run the backend as a container with `docker-compose.prod.yml`:
+Local development is unchanged. UAT and production run the compiled API (and optionally the SvelteKit server) under pm2 from versioned folders in `dist/releases/`:
 
 ```bash
 cp .env.prod.example .env.prod      # use .env.uat for UAT; both are git-ignored
-# fill in DATABASE_URL, API_IMAGE, API_TAG, ...
-make prod-build ENV_FILE=.env.prod
+# fill in DATABASE_URL, PM2_NAME, API_PORT, ...
+make prod-build   ENV_FILE=.env.prod WITH_WEB=1
 make prod-migrate ENV_FILE=.env.prod
-make prod-up ENV_FILE=.env.prod     # WITH_DB=1 adds a bundled, unpublished PostgreSQL
-                                    # WITH_WEB=1 (build and up) adds the SvelteKit container
+make prod-up      ENV_FILE=.env.prod WITH_WEB=1
+make prod-up      ENV_FILE=.env.prod WITH_WEB=1 TAG=<old>   # roll back, no rebuild
 ```
 
-The images are distroless, non-root and read-only, with health checks, and they listen on `127.0.0.1` (`API_PORT`, `WEB_PORT`) so a reverse proxy can sit in front. Migrations ship in their own image. Full guide, release order and the list of things not covered yet: `.agents/docs/deployment.md`.
+Needs `pm2` (`npm i -g pm2`) and `goose` on the host. Put a reverse proxy with TLS in front. Full guide, release order and limits: `.agents/docs/deployment.md`. The Docker files remain as an alternative that no `make` target uses.
 
 ### Viewing the API reference
 

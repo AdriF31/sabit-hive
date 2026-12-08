@@ -53,6 +53,9 @@
           "make trace-check",
           "make backlog",
           "curl -s http://localhost*",
+          "curl * http://localhost*",
+          "node *",
+          "npx playwright*",
           "git status*",
           "git diff*",
           "git log*",
@@ -65,8 +68,7 @@
           "rg *",
           "wc *",
           "diff *",
-          "sed -n *",
-          "npx playwright*"
+          "sed -n *"
         ],
         "effect": "allow"
       },

@@ -9,7 +9,7 @@ Versions below are what the template was scaffolded with (2026-12). Pin exact ve
 | DB access | `pgx/v5` + `sqlc` | SQL in `backend/db/queries/`, generated code in `backend/internal/<module>/store/`. |
 | Migrations | `goose` | SQL files in `backend/db/migrations/`. |
 | Logging | `log/slog` | JSON in prod, text in dev. |
-| Containers (UAT/prod only) | Docker Compose, `backend/Dockerfile`, `frontend/Dockerfile` (adapter-node), `docker-compose.prod.yml` | Dev runs on the host. See `deployment.md`. |
+| Process manager (UAT/prod) | pm2, `ecosystem.config.cjs`, goose for migrations; `adapter-node` for the web app. Docker files kept as an alternative. | Dev runs on the host. See `deployment.md`. |
 | Backend tests | `testing` + `testcontainers-go` for repository tests | Table-driven. |
 | Backend lint | `golangci-lint` | Config: `backend/.golangci.yml`. |
 | Frontend | SvelteKit 3, Svelte 5 (runes), TypeScript | Scaffolded with `sv create`. |

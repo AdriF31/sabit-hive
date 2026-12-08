@@ -28,7 +28,7 @@ Monitor header, **Manage**, then pick one and type the project name to confirm. 
 - **Remove:** takes the project off the monitor. The folder and the database stay. The scheduler renames `swarm.project.json` to `swarm.project.json.removed`, so the project is not loaded again. To bring it back, rename the file and restart the hive.
 - **Purge:** drops the project's database and role in the shared Postgres, then deletes the folder, including its git history. This cannot be undone. If the shared database is stopped, the purge is refused and nothing changes: start it with `make db-up` in any project, or use Remove.
 
-The scheduler refuses to delete a folder that is not `<projectsDir>/<name>` holding a `swarm.project.json`. Deleting a project's `.kiro/agents` link never touches the hive's agents. Containers or dev servers you started yourself (`make dev`, `make prod-up`) are not stopped.
+The scheduler refuses to delete a folder that is not `<projectsDir>/<name>` holding a `swarm.project.json`. Deleting a project's `.kiro/agents` link never touches the hive's agents. Dev servers or pm2 processes you started yourself (`make dev`, `make prod-up`) are not stopped.
 
 ## Running a project's app
 

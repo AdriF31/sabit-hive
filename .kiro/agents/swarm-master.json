@@ -31,7 +31,8 @@
           "docs/decisions/**",
           ".env",
           ".env.uat",
-          ".env.prod"
+          ".env.prod",
+          "scripts/db.sh"
         ],
         "effect": "allow"
       },
@@ -46,7 +47,8 @@
           "docs/decisions/**",
           ".env",
           ".env.uat",
-          ".env.prod"
+          ".env.prod",
+          "scripts/db.sh"
         ],
         "effect": "deny"
       },
@@ -56,6 +58,8 @@
           "make *",
           "docker *",
           "docker compose *",
+          "pm2 *",
+          "goose *",
           "go *",
           "npm *",
           "git status*",
