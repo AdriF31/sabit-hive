@@ -446,6 +446,296 @@ function renderGraph() {
       h("td", { "data-label": "Note" }, e.text || ""))));
 }
 
+/* ---------- docs viewer ---------- */
+
+let docs = [];
+let docPath = null;
+let docsFor = null;
+const docUrl = (path) => api("/docs/file?path=" + encodeURIComponent(path));
+
+async function loadDocs() {
+  try {
+    const r = await fetch(api("/docs"));
+    if (!r.ok) throw new Error(r.statusText);
+    docs = await r.json();
+    docsFor = cur;
+  } catch (e) { docs = []; }
+  renderDocList();
+}
+
+function openDocsTab() {
+  if (docsFor !== cur) { docPath = null; $("doc-view").replaceChildren(h("p", { class: "empty" }, "Select a document.")); }
+  loadDocs().then(() => {
+    const want = decodeURIComponent((location.hash.match(/doc=([^&]+)/) || [])[1] || "");
+    if (!docPath && want && (want.startsWith("view:") || docs.some((d) => d.path === want))) showDoc(want);
+    else if (docPath) showDoc(docPath, true);
+  });
+}
+
+const SECTIONS = [
+  ["requirements", "Requirements"], ["backlog", "Backlog"], ["project", "Brief and design system"], ["mockups", "Mockups"],
+  ["database", "Database and ERD"], ["diagrams", "Diagrams"], ["api", "API"], ["decisions", "Decisions"], ["adr", "ADRs"],
+  ["user", "User docs"],
+];
+// Entries that are views, not files.
+const VIEWS = {
+  backlog: [{ path: "view:board", title: "Backlog board", kind: "view" }],
+  mockups: [{ path: "view:gallery", title: "Mockup gallery", kind: "view" }],
+};
+const sectionLabel = (g) => (SECTIONS.find((s) => s[0] === g) || [g, g])[1];
+
+function renderDocList() {
+  const q = $("doc-q").value.trim().toLowerCase();
+  const list = $("doc-list");
+  const groups = new Map(SECTIONS.map((s) => [s[0], []]));
+  for (const d of docs) {
+    if (d.group === "mockups" && d.kind === "html") continue;
+    if (q && !(d.path.toLowerCase().includes(q) || d.title.toLowerCase().includes(q))) continue;
+    if (!groups.has(d.group)) groups.set(d.group, []);
+    groups.get(d.group).push(d);
+  }
+  for (const [g, v] of Object.entries(VIEWS)) if (!q && groups.has(g) && (groups.get(g).length || docs.length)) groups.set(g, [...v, ...groups.get(g)]);
+  for (const [g, items] of [...groups]) if (!items.length) groups.delete(g);
+  $("doc-empty").hidden = groups.size > 0;
+  $("doc-empty").textContent = docs.length ? "No match." : "No documents yet.";
+  list.replaceChildren(...[...groups].map(([g, items]) => {
+    const files = items.filter((d) => d.kind !== "view").length;
+    return h("details", { open: q || items.some((d) => d.path === docPath) },
+      h("summary", {}, sectionLabel(g), h("span", { class: "n" }, String(files))),
+      h("ul", {}, items.map((d) => h("li", {},
+        h("a", {
+          href: "#doc=" + encodeURIComponent(d.path),
+          "aria-current": d.path === docPath ? "page" : false,
+          title: d.path,
+          onclick: (ev) => { ev.preventDefault(); showDoc(d.path); },
+        }, d.title, d.kind === "view" ? null : h("span", { class: "p" }, d.path.split("/").slice(1).join("/")))))));
+  }));
+}
+
+async function showDoc(path, quiet) {
+  diagramFrames.clear();
+  const d = docs.find((x) => x.path === path) || (path.startsWith("view:") ? { kind: "view", title: path } : null);
+  docPath = path;
+  history.replaceState(null, "", "#doc=" + encodeURIComponent(path));
+  if (!quiet) renderDocList();
+  const view = $("doc-view");
+  if (path === "view:board") { renderBoard(view); return; }
+  if (path === "view:gallery") { renderGallery(view); return; }
+  if (d && d.kind === "html") { renderPage(view, path, d); return; }
+  try {
+    const r = await fetch(docUrl(path));
+    if (!r.ok) throw new Error((await r.text()).trim() || r.statusText);
+    const text = await r.text();
+    if (docPath !== path) return;
+    const body = h("div", { class: "md" });
+    if (d && d.kind === "text") body.append(h("pre", {}, h("code", {}, text)));
+    else renderMarkdown(text, body, path);
+    view.replaceChildren(docHead(path, d), body);
+    if (!quiet) { view.scrollTop = 0; view.focus({ preventScroll: true }); }
+  } catch (e) {
+    view.replaceChildren(h("p", { class: "err" }, "Cannot open " + path + ": " + e.message));
+  }
+}
+
+function docHead(path, d) {
+  return h("header", { class: "doc-head" },
+    h("span", { class: "mono" }, path),
+    d ? h("span", { class: "meta" }, new Date(d.mtime * 1000).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })) : null,
+    h("a", { href: docUrl(path), target: "_blank", rel: "noopener" }, "Open raw"));
+}
+
+// Resolve a link or image target against the document that holds it. Returns a root-relative path or null.
+function resolveDocPath(from, target) {
+  const parts = from.split("/").slice(0, -1);
+  for (const seg of target.split("/")) {
+    if (seg === "" || seg === ".") continue;
+    if (seg === "..") { if (!parts.length) return null; parts.pop(); } else parts.push(seg);
+  }
+  return parts.join("/");
+}
+
+function inline(text, from) {
+  const out = [];
+  const re = /(`[^`]+`)|(!\[([^\]]*)\]\(([^)\s]+)(?:\s+"[^"]*")?\))|(\[([^\]]+)\]\(([^)\s]+)(?:\s+"[^"]*")?\))|(\*\*([^*]+)\*\*)|(\*([^*\s][^*]*)\*)|(<(https?:\/\/[^>\s]+)>)/g;
+  let last = 0, m;
+  while ((m = re.exec(text))) {
+    if (m.index > last) out.push(text.slice(last, m.index));
+    if (m[1]) out.push(h("code", {}, m[1].slice(1, -1)));
+    else if (m[2]) {
+      const t = m[4];
+      if (/^(https?:|data:|\/\/)/i.test(t)) out.push(h("span", { class: "img-ext" }, "[image: " + (m[3] || t) + "]"));
+      else { const p = resolveDocPath(from, t.split("#")[0]); out.push(p ? h("img", { src: docUrl(p), alt: m[3] || "", loading: "lazy" }) : m[3]); }
+    } else if (m[5]) out.push(linkNode(m[6], m[7], from));
+    else if (m[8]) out.push(h("strong", {}, m[9]));
+    else if (m[10]) out.push(h("em", {}, m[11]));
+    else if (m[12]) out.push(linkNode(m[13], m[13], from));
+    last = re.lastIndex;
+  }
+  if (last < text.length) out.push(text.slice(last));
+  return out;
+}
+
+function linkNode(label, target, from) {
+  if (/^https?:\/\//i.test(target)) return h("a", { href: target, target: "_blank", rel: "noopener noreferrer" }, label);
+  if (/^[a-z][a-z0-9+.-]*:/i.test(target) || target.startsWith("//")) return label;
+  if (target.startsWith("#")) return label;
+  const p = resolveDocPath(from, target.split("#")[0]);
+  const known = p && docs.find((d) => d.path === p);
+  if (!known) return h("span", { class: "dead", title: target }, label);
+  return h("a", { href: "#doc=" + encodeURIComponent(p), onclick: (ev) => { ev.preventDefault(); showDoc(p); } }, label);
+}
+
+function renderMarkdown(src, into, from) {
+  let lines = src.replace(/\r\n?/g, "\n").split("\n");
+  if (lines[0] === "---") {
+    const end = lines.indexOf("---", 1);
+    if (end > 0) {
+      const rows = lines.slice(1, end).map((l) => l.match(/^([A-Za-z_][\w-]*):\s*(.*)$/)).filter(Boolean);
+      if (rows.length) into.append(h("dl", { class: "fm" }, rows.flatMap((r) => [h("dt", {}, r[1]), h("dd", {}, r[2].replace(/^"|"$/g, ""))])));
+      lines = lines.slice(end + 1);
+    }
+  }
+  const cells = (l) => l.trim().replace(/^\||\|$/g, "").split("|").map((c) => c.trim());
+  const isRule = (l) => /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/.test(l);
+  const item = /^(\s*)([-*+]|\d+[.)])\s+(.*)$/;
+  let i = 0;
+  while (i < lines.length) {
+    const l = lines[i];
+    if (!l.trim()) { i++; continue; }
+    let m;
+    if ((m = l.match(/^(```|~~~)\s*(\S*)/))) {
+      const buf = [];
+      i++;
+      while (i < lines.length && !lines[i].startsWith(m[1])) buf.push(lines[i++]);
+      i++;
+      if (m[2] === "mermaid") into.append(diagramNode(buf.join("\n")));
+      else into.append(h("pre", {}, h("code", {}, buf.join("\n"))));
+    } else if ((m = l.match(/^(#{1,6})\s+(.*?)\s*#*$/))) {
+      into.append(h("h" + Math.min(m[1].length + 1, 6), {}, inline(m[2], from)));
+      i++;
+    } else if (/^\s*([-*_])(\s*\1){2,}\s*$/.test(l)) { into.append(h("hr")); i++; }
+    else if (l.includes("|") && i + 1 < lines.length && isRule(lines[i + 1])) {
+      const head = cells(l);
+      i += 2;
+      const rows = [];
+      while (i < lines.length && lines[i].includes("|") && lines[i].trim()) rows.push(cells(lines[i++]));
+      into.append(h("div", { class: "tbl" }, h("table", {},
+        h("thead", {}, h("tr", {}, head.map((c) => h("th", { scope: "col" }, inline(c, from))))),
+        h("tbody", {}, rows.map((r) => h("tr", {}, head.map((_, k) => h("td", {}, inline(r[k] || "", from)))))))));
+    } else if (l.startsWith(">")) {
+      const buf = [];
+      while (i < lines.length && lines[i].startsWith(">")) buf.push(lines[i++].replace(/^>\s?/, ""));
+      const bq = h("blockquote", {});
+      renderMarkdown(buf.join("\n"), bq, from);
+      into.append(bq);
+    } else if (item.test(l)) {
+      const base = l.match(item)[1].length;
+      const ordered = /\d/.test(l.match(item)[2]);
+      const list = h(ordered ? "ol" : "ul", {});
+      while (i < lines.length) {
+        const im = lines[i].match(item);
+        if (!im || im[1].length < base) break;
+        if (im[1].length > base) {
+          const sub = [];
+          while (i < lines.length && (item.test(lines[i]) ? lines[i].match(item)[1].length > base : /^\s+\S/.test(lines[i]))) sub.push(lines[i++]);
+          const holder = h("div", {});
+          renderMarkdown(sub.map((x) => x.slice(Math.min(base + 2, x.match(/^\s*/)[0].length))).join("\n"), holder, from);
+          (list.lastChild || list.appendChild(h("li"))).append(...holder.childNodes);
+          continue;
+        }
+        const task = im[3].match(/^\[( |x|X)\]\s+(.*)$/);
+        list.append(h("li", {}, task ? [h("input", { type: "checkbox", disabled: true, checked: task[1] !== " ", "aria-label": task[1] !== " " ? "done" : "not done" }), " ", inline(task[2], from)] : inline(im[3], from)));
+        i++;
+      }
+      into.append(list);
+    } else {
+      const buf = [l];
+      i++;
+      while (i < lines.length && lines[i].trim() && !/^(#{1,6}\s|```|~~~|>|\s*([-*+]|\d+[.)])\s)/.test(lines[i]) && !(lines[i].includes("|") && i + 1 < lines.length && isRule(lines[i + 1]))) buf.push(lines[i++]);
+      into.append(h("p", {}, inline(buf.join(" "), from)));
+    }
+  }
+}
+
+function renderPage(view, path, d) {
+  const frame = h("iframe", { class: "doc-frame", src: docUrl(path), sandbox: "", title: d.title });
+  const sizes = [["Fit", ""], ["360", "360px"], ["768", "768px"], ["1280", "1280px"]];
+  const bar = h("div", { class: "vp", role: "group", "aria-label": "Preview width" }, sizes.map(([l, w]) =>
+    h("button", { type: "button", "aria-pressed": w === "", onclick: (ev) => {
+      frame.style.maxWidth = w || "none";
+      for (const b of bar.children) b.setAttribute("aria-pressed", b === ev.currentTarget);
+    } }, l)));
+  view.replaceChildren(docHead(path, d), bar, frame);
+}
+
+const itemLink = (it) => h("a", { href: "#doc=" + encodeURIComponent(it.path), onclick: (ev) => { ev.preventDefault(); showDoc(it.path); } }, it.id);
+
+function renderBoard(view) {
+  const items = ((state && state.items) || []).filter((it) => !/-report$/.test(it.id));
+  view.replaceChildren(h("header", { class: "doc-head" }, h("strong", {}, "Backlog board"), h("span", { class: "meta" }, plural(items.length, "item"))));
+  if (!items.length) { view.append(h("p", { class: "empty" }, "No items yet.")); return; }
+  const order = (it) => STAGES.indexOf(it.stage);
+  const sorted = [...items].sort((a, b) => order(a) - order(b) || a.id.localeCompare(b.id));
+  view.append(h("div", { class: "tbl" }, h("table", {},
+    h("thead", {}, h("tr", {}, ["Item", "Title", "Req", "Stage", "Owner", "Status", "Size"].map((c) => h("th", { scope: "col" }, c)))),
+    h("tbody", {}, sorted.map((it) => h("tr", { class: "st-" + it.status },
+      h("td", {}, itemLink(it)), h("td", {}, it.title), h("td", {}, it.req || ""), h("td", {}, it.stage),
+      h("td", {}, short(it.owner)), h("td", {}, it.status), h("td", {}, it.size || "")))))));
+}
+
+async function renderGallery(view) {
+  view.replaceChildren(h("header", { class: "doc-head" }, h("strong", {}, "Mockup gallery")), h("p", { class: "empty" }, "Loading"));
+  const shots = docs.filter((d) => d.group === "mockups" && d.kind === "html" && /\/index\.html$/.test(d.path));
+  const meta = new Map();
+  try {
+    const r = await fetch(docUrl("docs/design/mockups/INDEX.md"));
+    if (r.ok) for (const l of (await r.text()).split("\n")) {
+      const m = l.match(/^\|\s*\[(MK-\d+)\]\(([^)]+)\)\s*\|\s*([^|]*)\|\s*([^|]*)\|\s*([^|]*)\|/);
+      if (m) meta.set(m[1], { title: m[3].trim(), status: m[4].trim(), req: m[5].trim() });
+    }
+  } catch (e) { /* index is optional */ }
+  if (docPath !== "view:gallery") return;
+  if (!shots.length) { view.replaceChildren(h("header", { class: "doc-head" }, h("strong", {}, "Mockup gallery")), h("p", { class: "empty" }, "No mockups yet.")); return; }
+  const cards = shots.map((d) => {
+    const id = (d.path.match(/(MK-\d+)/) || [])[1] || d.path;
+    const m = meta.get(id) || {};
+    const notes = docs.find((x) => x.path === d.path.replace(/index\.html$/, "notes.md"));
+    return h("li", { class: "card" },
+      h("button", { type: "button", class: "thumb", "aria-label": "Open " + id, onclick: () => showDoc(d.path) },
+        h("iframe", { src: docUrl(d.path), sandbox: "", tabindex: "-1", title: "", loading: "lazy", "aria-hidden": "true" })),
+      h("div", { class: "cap" }, h("strong", {}, id + " " + (m.title || "")),
+        h("span", { class: "meta" }, [m.status, m.req].filter(Boolean).join(" · ")),
+        notes ? h("a", { href: "#doc=" + encodeURIComponent(notes.path), onclick: (ev) => { ev.preventDefault(); showDoc(notes.path); } }, "Notes") : null));
+  });
+  view.replaceChildren(h("header", { class: "doc-head" }, h("strong", {}, "Mockup gallery"), h("span", { class: "meta" }, plural(shots.length, "mockup"))), h("ul", { class: "gallery" }, cards));
+}
+
+// Mermaid source is drawn by /diagram inside a sandboxed iframe with no network. Nothing it returns is inserted here.
+const diagramFrames = new Map();
+let diagramSeq = 0;
+addEventListener("message", (ev) => {
+  const d = ev.data;
+  if (!d || d.swarmDiagram == null) return;
+  for (const [id, f] of diagramFrames) {
+    if (f.frame.contentWindow !== ev.source) continue;
+    if (d.swarmDiagram === "ready") f.frame.contentWindow.postMessage({ id, src: f.src }, "*");
+    else if (d.swarmDiagram === id) {
+      f.frame.style.height = Math.min(Math.max(d.height || 0, 40), 4000) + 2 + "px";
+      f.frame.style.width = "max(100%, " + Math.min(d.width || 0, 6000) + "px)";
+      f.frame.classList.toggle("failed", !!d.failed);
+    }
+  }
+});
+function diagramNode(src) {
+  const id = "g" + ++diagramSeq;
+  const frame = h("iframe", { class: "diagram", src: "/diagram", sandbox: "allow-scripts", title: "Diagram", loading: "lazy" });
+  diagramFrames.set(id, { frame, src });
+  return h("figure", { class: "mermaid" }, frame, h("details", {}, h("summary", {}, "Source"), h("pre", {}, h("code", {}, src))));
+}
+
+$("doc-q").addEventListener("input", renderDocList);
+$("doc-refresh").addEventListener("click", () => { loadDocs().then(() => docPath && showDoc(docPath, true)); });
+
 /* ---------- tabs, dialog, wiring ---------- */
 
 function showTab(name) {
@@ -456,8 +746,9 @@ function showTab(name) {
     $(t.getAttribute("aria-controls")).hidden = !on;
   }
   if (name === "graph") renderGraph();
+  if (name === "docs") openDocsTab();
 }
-const tabIds = { "t-feed": "feed", "t-board": "board", "t-graph": "graph", "t-dec": "dec" };
+const tabIds = { "t-feed": "feed", "t-board": "board", "t-graph": "graph", "t-dec": "dec", "t-docs": "docs" };
 const tabs = [...document.querySelectorAll("[role=tab]")];
 tabs.forEach((t, i) => {
   t.addEventListener("click", () => showTab(tabIds[t.id]));
