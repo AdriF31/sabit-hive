@@ -1092,3 +1092,25 @@ func TestUnusableKiroHoldsRunsInsteadOfBurningAttempts(t *testing.T) {
 		t.Fatalf("goal was not planned after the CLI became usable: %d items", len(items))
 	}
 }
+
+func TestFigCraftMCPDetection(t *testing.T) {
+	dir := t.TempDir()
+	entry := filepath.Join(dir, "index.js")
+	if err := os.WriteFile(entry, []byte(""), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cfg := filepath.Join(dir, "mcp.json")
+	body := fmt.Sprintf(`{"mcpServers":{"figcraft":{"command":"node","args":[%q]}}}`, entry)
+	if err := os.WriteFile(cfg, []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if !hasFigCraftMCP(cfg) {
+		t.Fatalf("expected hasFigCraftMCP(%s) to be true", cfg)
+	}
+	if err := os.Remove(entry); err != nil {
+		t.Fatal(err)
+	}
+	if hasFigCraftMCP(cfg) {
+		t.Fatalf("expected hasFigCraftMCP(%s) to be false when entrypoint is missing", cfg)
+	}
+}

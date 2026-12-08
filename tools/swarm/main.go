@@ -65,6 +65,7 @@ func main() {
 		log.Printf("projects directory %s does not exist", mgr.Dir)
 	}
 	if !*noRun {
+		logFigCraftStartup(mgr.RunnerKind)
 		go mgr.Watch(ctx)
 		if tg := newTelegramBotFromEnv(mgr); tg != nil {
 			log.Println("telegram bot enabled")

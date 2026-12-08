@@ -240,6 +240,7 @@ func (s *Sched) start(ctx context.Context, key string, spec RunSpec, before *Ite
 				s.mu.Unlock()
 			}
 		}
+		openFigCraftForAgent(spec.Agent)
 		res := s.Runner.Run(rctx, id, spec, emit)
 
 		status := "ok"
