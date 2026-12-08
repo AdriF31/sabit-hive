@@ -67,6 +67,7 @@ type State struct {
 	Runs        []RunInfo    `json:"runs"`
 	Decisions   []Decision   `json:"decisions"`
 	Goals       []Goal       `json:"goals"`
+	Problems    []Problem    `json:"problems"`
 }
 
 func (v *Server) state(s *Sched) State {
@@ -112,6 +113,12 @@ func (v *Server) state(s *Sched) State {
 			st.Items[i].Questions = []Row{}
 		}
 	}
+	st.Problems = append([]Problem{}, loadProblems(s.Root)...)
+	s.mu.Lock()
+	for i := range st.Problems {
+		st.Problems[i].Repairs = s.attempts["repair:"+st.Problems[i].Path]
+	}
+	s.mu.Unlock()
 	st.Decisions = append([]Decision{}, loadDecisions(s.Root)...)
 	st.Goals = append([]Goal{}, loadGoals(s.Root)...)
 	return st

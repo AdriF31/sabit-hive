@@ -33,7 +33,11 @@
           "docs/database/**",
           "docs/diagrams/**",
           "docs/adr/**",
-          "backend/db/migrations/**"
+          "backend/db/migrations/**",
+          ".env.example",
+          ".env.prod.example",
+          "docker-compose.prod.yml",
+          ".agents/docs/deployment.md"
         ],
         "effect": "allow"
       },
@@ -48,7 +52,11 @@
           "docs/database/**",
           "docs/diagrams/**",
           "docs/adr/**",
-          "backend/db/migrations/**"
+          "backend/db/migrations/**",
+          ".env.example",
+          ".env.prod.example",
+          "docker-compose.prod.yml",
+          ".agents/docs/deployment.md"
         ],
         "effect": "deny"
       },

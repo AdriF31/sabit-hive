@@ -150,6 +150,9 @@ func loadItems(root string) ([]Item, error) {
 		if err != nil {
 			continue
 		}
+		if len(frontMatter(string(b))) == 0 {
+			continue // an attachment such as BL-008-frontend-report.md is not a work item
+		}
 		it := parseItem(filepath.Join("docs", "backlog", e.Name()), b)
 		if it.ID == "" {
 			it.ID = strings.TrimSuffix(e.Name(), ".md")

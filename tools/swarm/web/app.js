@@ -258,6 +258,14 @@ function renderAlerts() {
       h("strong", {}, "Hive paused"), state.pauseReason,
       h("div", { class: "row" }, h("button", { type: "button", onclick: () => post(api("/resume")).then(refreshState) }, "Resume"))));
   }
+  for (const p of state.problems || []) {
+    const gaveUp = p.repairs >= 2;
+    out.push(h("div", { class: "alert" + (gaveUp ? "" : " warn"), role: gaveUp ? "alert" : "status", "data-key": "doc:" + p.path + ":" + p.repairs },
+      h("strong", {}, `${p.path} is not valid`),
+      h("ul", {}, p.issues.map((i) => h("li", {}, i))),
+      gaveUp ? "Automatic repair did not fix it. Edit the file, then it is picked up on the next check."
+        : p.repairs ? "Repair run started." : "The product owner repairs it next. Until then it is not routed."));
+  }
   for (const g of state.goals.filter((x) => x.status === "stuck")) {
     out.push(h("div", { class: "alert", role: "alert", "data-key": g.file },
       h("strong", {}, `Goal ${g.file} was not planned`),

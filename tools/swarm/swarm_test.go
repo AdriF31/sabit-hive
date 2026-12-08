@@ -891,3 +891,89 @@ func TestDocsListAndServe(t *testing.T) {
 		}
 	}
 }
+
+func TestLoadItemsIgnoresFilesWithoutFrontMatter(t *testing.T) {
+	root := repo(t)
+	dir := filepath.Join(root, "docs", "backlog")
+	os.MkdirAll(dir, 0o755)
+	os.WriteFile(filepath.Join(dir, "BL-900-frontend-report.md"), []byte("# report\n\nno front matter"), 0o644)
+	items, err := loadItems(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, it := range items {
+		if strings.Contains(it.Path, "BL-900") {
+			t.Fatalf("attachment without front matter became an item: %+v", it)
+		}
+	}
+}
+
+func TestValidateBacklog(t *testing.T) {
+	ok := "---\nid: BL-001\nstage: spec\nowner: swarm-ba\nstatus: ready\n---\n"
+	if got := validateBacklog("BL-001-x.md", ok); len(got) != 0 {
+		t.Fatalf("valid item flagged: %v", got)
+	}
+	att := "---\nid: BL-008-report\nstage: done\nowner: swarm-po\nstatus: done\n---\n"
+	if got := validateBacklog("BL-008-frontend-report.md", att); len(got) != 0 {
+		t.Fatalf("valid attachment flagged: %v", got)
+	}
+	cases := map[string]string{
+		"# no front matter": "no front matter",
+		"---\nid: BL-001\nstage: spec\nowner: x\nstatus: ready\n":                            "no front matter", // never closed
+		"---\nstage: spec\nowner: x\nstatus: ready\n---\n":                                   "id is missing",
+		"---\nid: BL-002\nstage: spec\nowner: x\nstatus: ready\n---\n":                       "does not start with BL-001",
+		"---\nid: BL-001\nstage: build-ish\nowner: x\nstatus: ready\n---\n":                  "stage",
+		"---\nid: BL-001\nstage: spec\nowner: x\nstatus: wip\n---\n":                         "status",
+		"---\nid: BL-001\nstage: spec\nowner:\nstatus: ready\n---\n":                         "owner is missing",
+		"---\nid: BL-001\nstage: spec\nowner: x\nstatus: escalated\nescalation: \"\"\n---\n": "escalation is empty",
+	}
+	for text, want := range cases {
+		got := strings.Join(validateBacklog("BL-001-x.md", text), "; ")
+		if !strings.Contains(got, want) {
+			t.Errorf("%q: got %q, want it to mention %q", text, got, want)
+		}
+	}
+	if got := validateDecision("---\nid: DEC-001\ntitle: t\nby: swarm-po\ndate: 2026-01-01\n---\n"); len(got) != 0 {
+		t.Errorf("valid decision flagged: %v", got)
+	}
+	if got := validateDecision("---\nid: DEC-001\n---\n"); len(got) != 3 {
+		t.Errorf("decision issues: %v", got)
+	}
+}
+
+func TestInvalidItemIsRepairedNotRouted(t *testing.T) {
+	root := repo(t)
+	s := startSched(t, root, defaultConfig(), "happy")
+	dir := filepath.Join(root, "docs", "backlog")
+	os.MkdirAll(dir, 0o755)
+	bad := filepath.Join(dir, "BL-901-frontend-report.md")
+	os.WriteFile(bad, []byte("# report without front matter"), 0o644)
+	bad2 := filepath.Join(dir, "BL-902-x.md")
+	os.WriteFile(bad2, []byte("---\nid: BL-902\nstage: bogus\nowner: swarm-ba\nstatus: ready\n---\n"), 0o644)
+	got := s.checkDocs(context.Background())
+	if !got["docs/backlog/BL-901-frontend-report.md"] || !got["docs/backlog/BL-902-x.md"] {
+		t.Fatalf("both must be held back: %v", got)
+	}
+	s.wg.Wait()
+	for i := 0; i < 5; i++ {
+		s.checkDocs(context.Background())
+		s.wg.Wait()
+	}
+	repairs := 0
+	for _, e := range s.Hub.Since(0, 0) {
+		if e.Kind == "run_start" && e.Text == "repair" {
+			repairs++
+		}
+	}
+	if repairs != 2*maxRepairs {
+		t.Fatalf("each bad file gets %d repair runs and no more, got %d in total", maxRepairs, repairs)
+	}
+	srv := &Server{M: managerFor(root, s), Loopback: true}
+	r := httptest.NewRequest("GET", "/api/projects/demo/state", nil)
+	r.Host = "localhost:1"
+	w := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(w, r)
+	if !strings.Contains(w.Body.String(), `"problems":[{"path":"docs/backlog/BL-901`) || !strings.Contains(w.Body.String(), `"repairs":2`) {
+		t.Fatalf("state must list the problems: %s", w.Body.String())
+	}
+}
