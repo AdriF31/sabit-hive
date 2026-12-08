@@ -112,6 +112,7 @@ type Sched struct {
 	running     map[string]*RunInfo
 	history     []RunInfo
 	attempts    map[string]int
+	seenProblem map[string]bool
 	credits     float64
 	paused      bool
 	pauseReason string
@@ -130,7 +131,7 @@ func newSched(root string, cfg Config, hub *Hub, r Runner) *Sched {
 		roles[strings.TrimSuffix(filepath.Base(p), ".json")] = true
 	}
 	return &Sched{Root: root, Cfg: cfg, Hub: hub, Runner: r, Roles: roles,
-		inflight: map[string]bool{}, running: map[string]*RunInfo{}, attempts: map[string]int{}}
+		inflight: map[string]bool{}, running: map[string]*RunInfo{}, attempts: map[string]int{}, seenProblem: map[string]bool{}}
 }
 
 func (s *Sched) Pause(reason string) {
@@ -194,11 +195,15 @@ func (s *Sched) Tick(ctx context.Context) {
 		}
 	}
 
+	bad := s.checkDocs(ctx)
 	items, err := loadItems(s.Root)
 	if err != nil {
 		return
 	}
 	for _, it := range items {
+		if bad[it.Path] {
+			continue
+		}
 		a := decide(it, s.Cfg, s.Roles)
 		switch a.Kind {
 		case "escalate":
@@ -271,6 +276,52 @@ func (s *Sched) start(ctx context.Context, key string, spec RunSpec, before *Ite
 			s.Pause(fmt.Sprintf("E6: credit budget %.1f reached (%.1f used)", s.Cfg.MaxCredits, s.credits))
 		}
 	}()
+}
+
+// checkDocs validates the backlog and decision files. It records the problems for the monitor, reports each new one
+// once, and asks the product owner to repair a file (at most maxRepairs times) before leaving it to the user.
+// It returns the set of file paths the scheduler must not route.
+func (s *Sched) checkDocs(ctx context.Context) map[string]bool {
+	probs := loadProblems(s.Root)
+	bad := map[string]bool{}
+	live := map[string]bool{}
+	for i := range probs {
+		p := &probs[i]
+		bad[p.Path] = true
+		key := "repair:" + p.Path
+		live[key] = true
+		sig := p.Path + "|" + strings.Join(p.Issues, ";")
+		s.mu.Lock()
+		p.Repairs = s.attempts[key]
+		first := !s.seenProblem[sig]
+		s.seenProblem[sig] = true
+		s.mu.Unlock()
+		if first {
+			s.Hub.Emit(Event{Kind: "system", Text: "document check failed: " + p.Path, Detail: strings.Join(p.Issues, "\n")})
+		}
+		if p.Kind != "backlog" && p.Kind != "decision" || !s.Roles[poAgent] {
+			continue
+		}
+		s.mu.Lock()
+		ok := !s.inflight[key] && s.capacity() && !s.paused && s.attempts[key] < maxRepairs
+		if ok {
+			s.inflight[key] = true
+			s.attempts[key]++
+			p.Repairs = s.attempts[key]
+		}
+		s.mu.Unlock()
+		if ok {
+			s.start(ctx, key, RunSpec{Agent: poAgent, Item: filepath.Base(p.Path), Mode: "repair", Task: repairTask(*p, s.Cfg)}, nil)
+		}
+	}
+	s.mu.Lock()
+	for k := range s.attempts {
+		if strings.HasPrefix(k, "repair:") && !live[k] {
+			delete(s.attempts, k)
+		}
+	}
+	s.mu.Unlock()
+	return bad
 }
 
 // afterRun diffs the item against its pre-run state, emits interaction events,

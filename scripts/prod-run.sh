@@ -5,14 +5,14 @@
 set -euo pipefail
 env_file="${ENV_FILE:-.env.prod}"
 [ -f "$env_file" ] || { echo "missing $env_file (copy .env.prod.example)" >&2; exit 1; }
-keep=(PATH="$PATH" HOME="${HOME:-/root}" ENV_FILE="$env_file")
-for v in PM2_HOME PM2_NAME WITH_WEB TAG GOBIN GOPATH; do
-  [ -n "${!v:-}" ] && keep+=("$v=${!v}")
-done
 set -a
 # shellcheck disable=SC1090
 . "$env_file"
 set +a
+keep=(PATH="$PATH" HOME="${HOME:-/root}" ENV_FILE="$env_file")
+for v in PM2_HOME PM2_NAME WITH_WEB TAG GOBIN GOPATH; do
+  [ -n "${!v:-}" ] && keep+=("$v=${!v}")
+done
 while IFS='=' read -r name _; do
   case "$name" in ''|\#*) continue ;; esac
   keep+=("$name=${!name-}")

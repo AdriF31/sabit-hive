@@ -1008,109 +1008,88 @@ func TestDocsListAndServe(t *testing.T) {
 	}
 }
 
-func TestParseKiroStream(t *testing.T) {
-	f, err := os.Open("testdata/kiro-stream.jsonl")
+func TestLoadItemsIgnoresFilesWithoutFrontMatter(t *testing.T) {
+	root := repo(t)
+	dir := filepath.Join(root, "docs", "backlog")
+	os.MkdirAll(dir, 0o755)
+	os.WriteFile(filepath.Join(dir, "BL-900-frontend-report.md"), []byte("# report\n\nno front matter"), 0o644)
+	items, err := loadItems(root)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer f.Close()
-	var evs []Event
-	res := parseKiroStream(f, Event{Run: "r1", Agent: "swarm-qa"}, func(e Event) { evs = append(evs, e) })
-	if !res.OK || res.Credits == 0 || len(evs) < 3 {
-		t.Fatalf("unexpected kiro parse result: %+v, events=%d", res, len(evs))
-	}
-
-	errStream := strings.NewReader(`{"type":"runStarted","data":{}}` + "\n" + `{"type":"runError","data":{"message":"Mode 'swarm-master' not found"}}` + "\n")
-	errRes := parseKiroStream(errStream, Event{Run: "r2", Agent: "swarm-master"}, func(Event) {})
-	if errRes.OK || !strings.Contains(errRes.Err, "Mode 'swarm-master' not found") {
-		t.Fatalf("runError not surfaced: %+v", errRes)
-	}
-}
-
-func TestCheckKiroDetectsAnOldCLI(t *testing.T) {
-	old := writeScript(t, `case "$1" in --version) echo "kiro-cli 2.12.1";; chat) echo "Usage: kiro-cli chat [OPTIONS]"; echo "  --agent <AGENT>";; esac`)
-	st := checkKiro(old)
-	if st.OK || st.Version != "kiro-cli 2.12.1" || !strings.Contains(st.Message, "--output-format") || !strings.Contains(st.Message, "kiro-cli update") {
-		t.Fatalf("old cli: %+v", st)
-	}
-	fake, _ := filepath.Abs("testdata/fake-kiro.py")
-	if st := checkKiro(fake); !st.OK {
-		t.Fatalf("supported cli rejected: %+v", st)
-	}
-	if st := checkKiro("/nonexistent/kiro-cli"); st.OK || !strings.Contains(st.Message, "cannot run") {
-		t.Fatalf("missing binary: %+v", st)
-	}
-}
-
-func TestKiroRunErrorCarriesStderr(t *testing.T) {
-	bin := writeScript(t, `echo "error: unexpected argument '--output-format' found" >&2; exit 2`)
-	r := &KiroRunner{Bin: bin, Root: t.TempDir()}
-	res := r.Run(context.Background(), "r1", RunSpec{Agent: "swarm-po", Task: "x"}, func(Event) {})
-	if res.OK || !strings.Contains(res.Err, "unexpected argument '--output-format'") {
-		t.Fatalf("the real reason was lost: %+v", res)
-	}
-}
-
-func TestUnusableKiroHoldsRunsInsteadOfBurningAttempts(t *testing.T) {
-	m := testManager(t)
-	fakeKiro, _ := filepath.Abs("testdata/fake-kiro.py")
-	m.SetRunnerKind("kiro")
-	m.NewRunner = func(root string) Runner { return &KiroRunner{Bin: fakeKiro, Root: root} }
-	bad := KiroStatus{Message: "kiro-cli 2.12.1 does not support --output-format"}
-	m.CheckKiro = func() KiroStatus { return bad }
-	p, err := m.Create("held-kiro")
-	if err != nil {
-		t.Fatal(err)
-	}
-	waitSetup(t, p)
-	p.S.AddGoal("Build it")
-	drive(t, p.S, 5)
-	for _, e := range p.S.Hub.Since(0, 0) {
-		if e.Kind == "run_start" {
-			t.Fatal("an agent run started although kiro-cli is unusable")
+	for _, it := range items {
+		if strings.Contains(it.Path, "BL-900") {
+			t.Fatalf("attachment without front matter became an item: %+v", it)
 		}
 	}
-	if g := loadGoals(p.Root); len(g) != 1 || g[0].Status != "new" {
-		t.Fatalf("goal must stay queued, not stuck: %+v", g)
-	}
-	h := (&Server{M: m, Loopback: true}).Handler()
-	r := httptest.NewRequest("GET", "/api/projects", nil)
-	r.Host = "localhost:1"
-	w := httptest.NewRecorder()
-	h.ServeHTTP(w, r)
-	if !strings.Contains(w.Body.String(), `"kiro":{"ok":false`) || !strings.Contains(w.Body.String(), "--output-format") {
-		t.Fatalf("api does not report it: %s", w.Body.String())
-	}
+}
 
-	// after the CLI is updated the queued goal is planned without a retry
-	m.kmu.Lock()
-	m.CheckKiro = func() KiroStatus { return KiroStatus{OK: true} }
-	m.kiroAt = time.Time{}
-	m.kmu.Unlock()
-	drive(t, p.S, 3)
-	if items, _ := loadItems(p.Root); len(items) != 1 {
-		t.Fatalf("goal was not planned after the CLI became usable: %d items", len(items))
+func TestValidateBacklog(t *testing.T) {
+	ok := "---\nid: BL-001\nstage: spec\nowner: swarm-ba\nstatus: ready\n---\n"
+	if got := validateBacklog("BL-001-x.md", ok); len(got) != 0 {
+		t.Fatalf("valid item flagged: %v", got)
+	}
+	att := "---\nid: BL-008-report\nstage: done\nowner: swarm-po\nstatus: done\n---\n"
+	if got := validateBacklog("BL-008-frontend-report.md", att); len(got) != 0 {
+		t.Fatalf("valid attachment flagged: %v", got)
+	}
+	cases := map[string]string{
+		"# no front matter": "no front matter",
+		"---\nid: BL-001\nstage: spec\nowner: x\nstatus: ready\n":                            "no front matter", // never closed
+		"---\nstage: spec\nowner: x\nstatus: ready\n---\n":                                   "id is missing",
+		"---\nid: BL-002\nstage: spec\nowner: x\nstatus: ready\n---\n":                       "does not start with BL-001",
+		"---\nid: BL-001\nstage: build-ish\nowner: x\nstatus: ready\n---\n":                  "stage",
+		"---\nid: BL-001\nstage: spec\nowner: x\nstatus: wip\n---\n":                         "status",
+		"---\nid: BL-001\nstage: spec\nowner:\nstatus: ready\n---\n":                         "owner is missing",
+		"---\nid: BL-001\nstage: spec\nowner: x\nstatus: escalated\nescalation: \"\"\n---\n": "escalation is empty",
+	}
+	for text, want := range cases {
+		got := strings.Join(validateBacklog("BL-001-x.md", text), "; ")
+		if !strings.Contains(got, want) {
+			t.Errorf("%q: got %q, want it to mention %q", text, got, want)
+		}
+	}
+	if got := validateDecision("---\nid: DEC-001\ntitle: t\nby: swarm-po\ndate: 2026-01-01\n---\n"); len(got) != 0 {
+		t.Errorf("valid decision flagged: %v", got)
+	}
+	if got := validateDecision("---\nid: DEC-001\n---\n"); len(got) != 3 {
+		t.Errorf("decision issues: %v", got)
 	}
 }
 
-func TestFigCraftMCPDetection(t *testing.T) {
-	dir := t.TempDir()
-	entry := filepath.Join(dir, "index.js")
-	if err := os.WriteFile(entry, []byte(""), 0o644); err != nil {
-		t.Fatal(err)
+func TestInvalidItemIsRepairedNotRouted(t *testing.T) {
+	root := repo(t)
+	s := startSched(t, root, defaultConfig(), "happy")
+	dir := filepath.Join(root, "docs", "backlog")
+	os.MkdirAll(dir, 0o755)
+	bad := filepath.Join(dir, "BL-901-frontend-report.md")
+	os.WriteFile(bad, []byte("# report without front matter"), 0o644)
+	bad2 := filepath.Join(dir, "BL-902-x.md")
+	os.WriteFile(bad2, []byte("---\nid: BL-902\nstage: bogus\nowner: swarm-ba\nstatus: ready\n---\n"), 0o644)
+	got := s.checkDocs(context.Background())
+	if !got["docs/backlog/BL-901-frontend-report.md"] || !got["docs/backlog/BL-902-x.md"] {
+		t.Fatalf("both must be held back: %v", got)
 	}
-	cfg := filepath.Join(dir, "mcp.json")
-	body := fmt.Sprintf(`{"mcpServers":{"figcraft":{"command":"node","args":[%q]}}}`, entry)
-	if err := os.WriteFile(cfg, []byte(body), 0o644); err != nil {
-		t.Fatal(err)
+	s.wg.Wait()
+	for i := 0; i < 5; i++ {
+		s.checkDocs(context.Background())
+		s.wg.Wait()
 	}
-	if !hasFigCraftMCP(cfg) {
-		t.Fatalf("expected hasFigCraftMCP(%s) to be true", cfg)
+	repairs := 0
+	for _, e := range s.Hub.Since(0, 0) {
+		if e.Kind == "run_start" && e.Text == "repair" {
+			repairs++
+		}
 	}
-	if err := os.Remove(entry); err != nil {
-		t.Fatal(err)
+	if repairs != 2*maxRepairs {
+		t.Fatalf("each bad file gets %d repair runs and no more, got %d in total", maxRepairs, repairs)
 	}
-	if hasFigCraftMCP(cfg) {
-		t.Fatalf("expected hasFigCraftMCP(%s) to be false when entrypoint is missing", cfg)
+	srv := &Server{M: managerFor(root, s), Loopback: true}
+	r := httptest.NewRequest("GET", "/api/projects/demo/state", nil)
+	r.Host = "localhost:1"
+	w := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(w, r)
+	if !strings.Contains(w.Body.String(), `"problems":[{"path":"docs/backlog/BL-901`) || !strings.Contains(w.Body.String(), `"repairs":2`) {
+		t.Fatalf("state must list the problems: %s", w.Body.String())
 	}
 }

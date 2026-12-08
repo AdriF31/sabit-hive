@@ -100,3 +100,9 @@ For groups, disable Group Privacy in `@BotFather` (`/setprivacy` → `Disable`) 
 - Agents have no memory between runs. The backlog item is the memory.
 - Each run spends credits. Set `maxCredits` for unattended runs.
 - Autonomy removes the user's approvals, not the checks: the PO reviews the artifacts and QA verifies independently. Review `docs/decisions/` for assumptions the team made.
+
+## Document checks
+Every scheduler tick validates `docs/backlog/BL-*.md` and `docs/decisions/DEC-*.md`.
+- A backlog file needs a closed `---` front matter block with `id` (starts with the file's `BL-###`), `stage` (one of the eight), `status` (`ready`, `in-progress`, `blocked`, `needs-review`, `escalated`, `done`) and `owner` (unless done); `escalated` needs `escalation`. A decision needs `id`, `title`, `by`, `date`.
+- An invalid file is never routed. The monitor shows it as an alert with the reasons, and `swarm-po` gets a `repair` run limited to the front matter, at most twice per file. After that the alert stays until someone fixes the file.
+- Attachments to an item (for example `BL-008-frontend-report.md`) are backlog files too: give them `id: BL-###-report`, `stage: done`, `owner: swarm-po`, `status: done`.

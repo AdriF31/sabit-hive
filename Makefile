@@ -135,8 +135,8 @@ prod-up: ## Point dist/current at TAG and start or reload pm2 (rollback: make pr
 	$(PROD) pm2 startOrReload ecosystem.config.cjs --update-env
 	$(PROD) pm2 save
 prod-down: ## Stop and remove this app's pm2 processes (releases and data kept)
-	-$(PROD) pm2 delete $(PM2_NAME)-api $(PM2_NAME)-web
+	-$(PROD) sh -c 'pm2 delete "$$PM2_NAME-api" "$$PM2_NAME-web"'
 prod-logs: ## Follow pm2 logs for this app
-	$(PROD) pm2 logs $(PM2_NAME)
+	$(PROD) sh -c 'pm2 logs "$$PM2_NAME"'
 prod-ps: ## Show pm2 status
 	$(PROD) pm2 list
