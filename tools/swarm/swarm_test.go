@@ -1007,3 +1007,88 @@ func TestDocsListAndServe(t *testing.T) {
 		}
 	}
 }
+
+func TestParseKiroStream(t *testing.T) {
+	f, err := os.Open("testdata/kiro-stream.jsonl")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	var evs []Event
+	res := parseKiroStream(f, Event{Run: "r1", Agent: "swarm-qa"}, func(e Event) { evs = append(evs, e) })
+	if !res.OK || res.Credits == 0 || len(evs) < 3 {
+		t.Fatalf("unexpected kiro parse result: %+v, events=%d", res, len(evs))
+	}
+
+	errStream := strings.NewReader(`{"type":"runStarted","data":{}}` + "\n" + `{"type":"runError","data":{"message":"Mode 'swarm-master' not found"}}` + "\n")
+	errRes := parseKiroStream(errStream, Event{Run: "r2", Agent: "swarm-master"}, func(Event) {})
+	if errRes.OK || !strings.Contains(errRes.Err, "Mode 'swarm-master' not found") {
+		t.Fatalf("runError not surfaced: %+v", errRes)
+	}
+}
+
+func TestCheckKiroDetectsAnOldCLI(t *testing.T) {
+	old := writeScript(t, `case "$1" in --version) echo "kiro-cli 2.12.1";; chat) echo "Usage: kiro-cli chat [OPTIONS]"; echo "  --agent <AGENT>";; esac`)
+	st := checkKiro(old)
+	if st.OK || st.Version != "kiro-cli 2.12.1" || !strings.Contains(st.Message, "--output-format") || !strings.Contains(st.Message, "kiro-cli update") {
+		t.Fatalf("old cli: %+v", st)
+	}
+	fake, _ := filepath.Abs("testdata/fake-kiro.py")
+	if st := checkKiro(fake); !st.OK {
+		t.Fatalf("supported cli rejected: %+v", st)
+	}
+	if st := checkKiro("/nonexistent/kiro-cli"); st.OK || !strings.Contains(st.Message, "cannot run") {
+		t.Fatalf("missing binary: %+v", st)
+	}
+}
+
+func TestKiroRunErrorCarriesStderr(t *testing.T) {
+	bin := writeScript(t, `echo "error: unexpected argument '--output-format' found" >&2; exit 2`)
+	r := &KiroRunner{Bin: bin, Root: t.TempDir()}
+	res := r.Run(context.Background(), "r1", RunSpec{Agent: "swarm-po", Task: "x"}, func(Event) {})
+	if res.OK || !strings.Contains(res.Err, "unexpected argument '--output-format'") {
+		t.Fatalf("the real reason was lost: %+v", res)
+	}
+}
+
+func TestUnusableKiroHoldsRunsInsteadOfBurningAttempts(t *testing.T) {
+	m := testManager(t)
+	fakeKiro, _ := filepath.Abs("testdata/fake-kiro.py")
+	m.SetRunnerKind("kiro")
+	m.NewRunner = func(root string) Runner { return &KiroRunner{Bin: fakeKiro, Root: root} }
+	bad := KiroStatus{Message: "kiro-cli 2.12.1 does not support --output-format"}
+	m.CheckKiro = func() KiroStatus { return bad }
+	p, err := m.Create("held-kiro")
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitSetup(t, p)
+	p.S.AddGoal("Build it")
+	drive(t, p.S, 5)
+	for _, e := range p.S.Hub.Since(0, 0) {
+		if e.Kind == "run_start" {
+			t.Fatal("an agent run started although kiro-cli is unusable")
+		}
+	}
+	if g := loadGoals(p.Root); len(g) != 1 || g[0].Status != "new" {
+		t.Fatalf("goal must stay queued, not stuck: %+v", g)
+	}
+	h := (&Server{M: m, Loopback: true}).Handler()
+	r := httptest.NewRequest("GET", "/api/projects", nil)
+	r.Host = "localhost:1"
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, r)
+	if !strings.Contains(w.Body.String(), `"kiro":{"ok":false`) || !strings.Contains(w.Body.String(), "--output-format") {
+		t.Fatalf("api does not report it: %s", w.Body.String())
+	}
+
+	// after the CLI is updated the queued goal is planned without a retry
+	m.kmu.Lock()
+	m.CheckKiro = func() KiroStatus { return KiroStatus{OK: true} }
+	m.kiroAt = time.Time{}
+	m.kmu.Unlock()
+	drive(t, p.S, 3)
+	if items, _ := loadItems(p.Root); len(items) != 1 {
+		t.Fatalf("goal was not planned after the CLI became usable: %d items", len(items))
+	}
+}
