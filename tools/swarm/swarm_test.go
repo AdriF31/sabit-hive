@@ -961,3 +961,49 @@ func TestDualRunnerSelectionAndKiroRunner(t *testing.T) {
 		t.Fatalf("checkKiro failed on fake-kiro.py: %+v", st)
 	}
 }
+
+func TestDocsListAndServe(t *testing.T) {
+	root := repo(t)
+	write := func(rel, body string) {
+		p := filepath.Join(root, filepath.FromSlash(rel))
+		os.MkdirAll(filepath.Dir(p), 0o755)
+		if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("docs/user/handbook/intro.md", "# Intro\n\nhello")
+	write("docs/design/mockups/MK-001/index.html", "<p>x</p>")
+	write("docs/design/shot.png", "png")
+	secret := filepath.Join(t.TempDir(), "secret.md")
+	os.WriteFile(secret, []byte("secret"), 0o644)
+	os.Symlink(secret, filepath.Join(root, "docs", "leak.md"))
+	write("backend/main.go", "package main")
+	write("DESIGN.md", "# Design")
+
+	var titles = map[string]string{}
+	for _, d := range listDocs(root) {
+		titles[d.Path] = d.Title
+	}
+	if titles["docs/user/handbook/intro.md"] != "Intro" || titles["DESIGN.md"] != "Design" {
+		t.Fatalf("list: %v", titles)
+	}
+	if _, ok := titles["docs/design/shot.png"]; ok {
+		t.Error("images are served but not listed")
+	}
+	get := func(path string) *httptest.ResponseRecorder {
+		w := httptest.NewRecorder()
+		serveDoc(root, w, httptest.NewRequest("GET", "/x?path="+path, nil))
+		return w
+	}
+	if w := get("docs/user/handbook/intro.md"); w.Code != 200 || !strings.Contains(w.Body.String(), "hello") {
+		t.Fatalf("serve md: %d", w.Code)
+	}
+	if w := get("docs/design/mockups/MK-001/index.html"); w.Code != 200 || !strings.HasPrefix(w.Header().Get("Content-Security-Policy"), "sandbox") {
+		t.Fatalf("html must be sandboxed: %d %q", w.Code, w.Header().Get("Content-Security-Policy"))
+	}
+	for _, bad := range []string{"../etc/passwd", "docs/../backend/main.go", "backend/main.go", "/etc/passwd", "docs/leak.md", "docs/missing.md", "docs/user", ".env"} {
+		if w := get(bad); w.Code == 200 {
+			t.Errorf("%q must not be served", bad)
+		}
+	}
+}

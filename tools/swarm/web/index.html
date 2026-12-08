@@ -49,6 +49,7 @@
       <button role="tab" id="t-board" aria-controls="p-board" aria-selected="false" tabindex="-1">Items</button>
       <button role="tab" id="t-graph" aria-controls="p-graph" aria-selected="false" tabindex="-1">Interactions</button>
       <button role="tab" id="t-dec" aria-controls="p-dec" aria-selected="false" tabindex="-1">Decisions</button>
+      <button role="tab" id="t-docs" aria-controls="p-docs" aria-selected="false" tabindex="-1">Docs</button>
     </div>
 
     <section id="p-feed" role="tabpanel" aria-labelledby="t-feed">
@@ -86,6 +87,23 @@
       <ul id="decisions" class="decisions"></ul>
       <p id="dec-empty" class="empty" hidden>No decisions yet.</p>
       <p id="dec-note" class="legend" hidden>To reverse a decision, add a goal.</p>
+    </section>
+
+    <section id="p-docs" role="tabpanel" aria-labelledby="t-docs" hidden>
+      <div class="docs">
+        <nav class="doc-nav" aria-label="Documents">
+          <div class="doc-tools">
+            <label class="sr" for="doc-q">Search documents</label>
+            <input id="doc-q" type="search" placeholder="Search" autocomplete="off">
+            <button id="doc-refresh" type="button">Refresh</button>
+          </div>
+          <div id="doc-list"></div>
+          <p id="doc-empty" class="empty" hidden>No documents yet.</p>
+        </nav>
+        <article id="doc-view" class="doc-view" aria-live="polite" tabindex="-1">
+          <p class="empty">Select a document.</p>
+        </article>
+      </div>
     </section>
   </main>
 </div>

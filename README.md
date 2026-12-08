@@ -102,6 +102,7 @@ Flags (run from `tools/swarm`): `go run . --root ../.. --addr 127.0.0.1:7777 [--
 - **Items:** each backlog item with a stage track, owner, status, its handoffs and questions.
 - **Interactions:** a graph and a table of who handed work to or asked whom.
 - **Decisions:** the records in `docs/decisions/`. Review these to see what the team assumed.
+- **Docs:** everything the team wrote, read-only, rendered in the page: requirements, a backlog board, the brief and design system, a mockup gallery (thumbnails, then 360/768/1280 px previews), the ERD and other Mermaid diagrams, the API file, decisions, ADRs and user docs. Search filters by title or path. Mermaid is drawn by a bundled copy of the library (`tools/swarm/vendor/`, MIT) in a sandboxed frame with no network access.
 
 The monitor works in light and dark and on a phone. Design notes: `tools/swarm/DESIGN.md`. Accessibility and the antislop gate report: `tools/swarm/ANTISLOP-REPORT.md`.
 

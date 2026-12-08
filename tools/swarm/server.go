@@ -19,6 +19,9 @@ import (
 //go:embed web
 var webFS embed.FS
 
+//go:embed vendor/diagram.html vendor/mermaid.min.js
+var vendorFS embed.FS
+
 type Server struct {
 	M        *Manager
 	Token    string
@@ -195,6 +198,13 @@ func (v *Server) Handler() http.Handler {
 			limit = 1000
 		}
 		writeJSON(w, p.S.Hub.Since(since, limit))
+	}))
+	mux.HandleFunc("GET /diagram", serveDiagram)
+	mux.HandleFunc("GET /api/projects/{p}/docs", pj(func(p *Project, w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, listDocs(p.Root))
+	}))
+	mux.HandleFunc("GET /api/projects/{p}/docs/file", pj(func(p *Project, w http.ResponseWriter, r *http.Request) {
+		serveDoc(p.Root, w, r)
 	}))
 	mux.HandleFunc("GET /api/projects/{p}/runs/{id}", pj(func(p *Project, w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, p.S.Hub.Run(r.PathValue("id")))

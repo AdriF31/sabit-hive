@@ -1,0 +1,39 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="color-scheme" content="light dark">
+<style>
+html, body { margin: 0; padding: 0; background: transparent; font-family: system-ui, sans-serif; }
+#out { display: inline-block; min-width: 100%; }
+#out svg { max-width: none; height: auto; }
+#err { color: #ba1a1a; font: 13px ui-monospace, monospace; white-space: pre-wrap; }
+@media (prefers-color-scheme: dark) { #err { color: #ffb4ab; } }
+</style>
+<div id="out"></div><pre id="err"></pre>
+<!--MERMAID-->
+<script>
+(function () {
+  var m = (window.__esbuild_esm_mermaid_nm || {}).mermaid;
+  m = m && m.default ? m.default : m;
+  var dark = window.matchMedia("(prefers-color-scheme: dark)").matches;
+  m.initialize({ startOnLoad: false, securityLevel: "strict", theme: dark ? "dark" : "default", fontFamily: "system-ui, sans-serif", er: { useMaxWidth: false }, sequence: { useMaxWidth: false }, state: { useMaxWidth: false }, flowchart: { useMaxWidth: false }, c4: { useMaxWidth: false } });
+  var n = 0;
+  function report(id, extra) {
+    var b = document.body;
+    parent.postMessage(Object.assign({ swarmDiagram: id, height: Math.ceil(b.scrollHeight), width: Math.ceil(b.scrollWidth) }, extra || {}), "*");
+  }
+  addEventListener("message", function (ev) {
+    var d = ev.data;
+    if (ev.source !== parent || !d || typeof d.src !== "string") return;
+    m.render("d" + (++n), d.src).then(function (r) {
+      document.getElementById("out").innerHTML = r.svg;
+      document.getElementById("err").textContent = "";
+      report(d.id);
+    }, function (e) {
+      document.getElementById("out").textContent = "";
+      document.getElementById("err").textContent = String(e && e.message || e);
+      report(d.id, { failed: true });
+    });
+  });
+  parent.postMessage({ swarmDiagram: "ready" }, "*");
+})();
+</script>
