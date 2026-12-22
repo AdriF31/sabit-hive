@@ -11,7 +11,8 @@ TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
 cp -r site/dist/. "$TMP/"
 cd "$TMP"
-git init -q -b gh-pages
+git init -q
+git checkout -q -b gh-pages
 git add -A
 git -c user.name="${GIT_AUTHOR_NAME:-$(git -C "$ROOT" config user.name)}" -c user.email="${GIT_AUTHOR_EMAIL:-$(git -C "$ROOT" config user.email)}" \
   commit -q -m "Publish documentation site from $(git -C "$ROOT" rev-parse --short HEAD)"
