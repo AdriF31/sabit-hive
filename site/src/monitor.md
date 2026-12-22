@@ -2,41 +2,83 @@
 title: The monitor
 section: Use it
 order: 1
-summary: A tour of every part of the web monitor, with screenshots.
+summary: A tour of the web monitor: what the header says, the board, the team, and every tab, with screenshots.
 ---
-The monitor is the page at <http://127.0.0.1:7777>. It works in light and dark and on a phone. The screenshots here come from a demo hive with made-up projects.
+The monitor is the page at <http://127.0.0.1:7777>. It is built to answer one question first: **is anything waiting on me?** Everything else is one click away. It works in light and dark, and it is compact on a phone. The screenshots here come from a demo hive with made-up projects.
 
-## Header and stage rail
+![The monitor: a status panel that says BL-004 needs a decision, the team on the left and the board on the right](assets/img/monitor-board.png)
 
-The header holds the project switcher, **Manage** (remove or purge a project), **New project**, **Notifications**, the run state, the autonomy mode and credits used, **Pause** or **Resume**, and **New goal**. A **Browser: not ready** button appears only when the [headless browser](browser.html) fails its check.
+## The header
 
-Under the header a rail of stages shows how many items sit in each and flags any that are running, waiting for review, blocked or escalated. In the screenshot below, one item is blocked at spec, one is escalated at mockup and one is being built.
+Left to right: the project switcher, a **status pill**, **Pause** or **Resume**, **New goal**, and **More**.
 
-![The header, the stage rail and an alert for a mockup review](assets/img/monitor-feed.png)
+| Control | Does |
+|---|---|
+| Project | Switch projects. A project that needs you says so in the list. With one project, its name is shown instead |
+| Status pill | `Working`, `3 agents working`, `Needs you`, `Paused`, `Setting up`, `Idle`, or `Reconnecting` when the page lost the server |
+| Pause, Resume | Stop starting new work. A run in progress finishes |
+| New goal | Describe what you want done. The one action you use most |
+| More | New project, Manage this project, Email notifications, Check the browser, and a link to this documentation |
 
-## Alerts
+![The More menu](assets/img/monitor-menu.png)
 
-A red or amber block at the top appears for an escalation (with a reply box), a stuck goal (with **Retry**) or a paused swarm. An escalation in a project you are not viewing shows as a banner in the current one, and the switcher marks that project ("1 need you").
+A small amber dot on **More** appears only when the [headless browser](browser.html) fails its check.
 
-## Agents
+## The status panel
 
-The left column lists the agents of the project's preset and what each is doing. Selecting one filters the feed to it.
+Under the header, one sentence says where things stand and what to do about it. It changes colour with the situation: red when you must act, amber when the team is paused, blue when agents are working.
 
-## Feed
+- **"BL-004 needs your decision"** with a **Go to it** button that scrolls to the card and puts the cursor in the reply box.
+- **"frontend is working"** with the item it is on and how many items are done.
+- **"Setup failed"**, **"Agents are on hold"**, **"A goal could not be planned"**, **"Paused"**, each with the button that fixes it (**Retry setup**, **Retry**, **Resume**).
+- **"Nothing here yet"** in a new project, with a button to describe a goal.
 
-The feed is every message, tool call and result, handoff, question, answer and escalation, live. Filter by agent, item or run, search, and flip the order. **Follow** keeps the newest event in view. The list has three views: **Events**, **Tasks** and **Tool calls**.
+On the right: a progress bar, how many items need you, are working and are up next, and the credits used today.
 
-![The Tool calls view: time, agent, item, run, tool, result and a View button](assets/img/monitor-feed-tools.png)
+### The stage strip
 
-## Items
+The strip under the sentence has one segment per stage of the preset, with how many items sit there and one word: `needs you`, `in review`, `waiting` or `working`. Hover a stage to read what it means in plain words. Choose a stage to show only its items on the board, and choose it again to clear the filter.
 
-Each backlog item with a stage track, owner, status, its handoffs and its questions. Search filters by id, title, stage, status or owner.
+## The board
+
+The board is the home view. Every backlog item is a card, grouped by who has to act next.
+
+| Lane | Holds |
+|---|---|
+| **Needs you** | Items waiting for your decision. The reply box is on the card |
+| **Working now** | An agent is on it |
+| **Up next** | Queued, or waiting for an answer or a review |
+| **Done** | Finished. It opens by itself when everything is done |
+
+Lanes with nothing in them are not shown. Each card shows the id and title, a plain status (`Queued`, `In progress`, `Waiting for an answer`, `Waiting for review`, `Needs you`), a stage bar with the step ("Build, step 4 of 8"), the owner, whether it is working now, the last handoff, and a **History** list of every handoff and question.
+
+![A card in Needs you with its reply box, next to a card being worked on](assets/img/monitor-board-history.png)
+
+The page is not redrawn when new data arrives. Cards are updated in place, so a half-typed reply, an open History and your scroll position stay as they are.
+
+### Replying
+
+A card in **Needs you** shows why it is waiting. Type your answer and choose **Send reply**. For a mockup review the card has **Open mockups**, and the button reads **Approve** until you type a change, then **Request changes**. See [Goals and escalations](goals-and-escalations.html).
+
+### Your first goal
+
+In a project with no items the board shows a box: **What should the team do?** It has an example you can use, and three lines on what happens next.
+
+## The team
+
+The left column lists the agents of the project's preset and what each is doing. A working agent shows its mode and item. Choosing an agent opens **Activity** filtered to it. On a phone the team is folded behind **Show**.
+
+## Activity
+
+Every message, tool call and result, handoff, question, answer and escalation, live. It has three lists: **Events**, **Tasks** (one row per run) and **Tool calls**. Filter by agent, item or run, search, and flip the order. **Follow** keeps the newest event in view.
+
+![The Tool calls list: time, agent, item, run, tool, result and a View button](assets/img/monitor-activity-tools.png)
 
 ## Interactions
 
-A graph and a table of who handed work to or asked whom. It shows at a glance which roles carry the flow and where questions pile up.
+A graph and a table of who handed work to or asked whom. It shows which roles carry the flow and where questions pile up. Choose an agent in the graph to narrow the table.
 
-![The Interactions graph: handoffs and questions between agents](assets/img/monitor-interactions.png)
+![The Interactions graph](assets/img/monitor-interactions.png)
 
 ## Decisions
 
@@ -66,24 +108,32 @@ An HTML page or mockup opens at an exact device size. **360**, **768** and **128
 
 Presets with uploads or outputs add two tabs. **Files** takes your files into the project, with progress and checks. **Output** lists what the team produced, with a download and a preview for each file. See [Thesis](thesis.html).
 
-## Manage and New project
+## Dialogs
 
-**Manage** removes a project from the monitor (the folder and database stay) or purges it (drops the database and deletes the folder). Both ask you to type the project name.
+**New goal** asks what the team should do, with the kinds of goal explained in place and an example for the project's kind of team.
+
+![The New goal dialog with the goal kinds explained](assets/img/dialog-goal.png)
+
+**New project** has the name rules next to the field and the kinds of team as cards with a description.
+
+![The New project dialog with the kinds of team](assets/img/dialog-new-project.png)
+
+**Manage this project** removes it from the monitor (the folder and database stay) or purges it (drops the database and deletes the folder). Both ask you to type the project name.
 
 ![The Manage dialog: Remove or Purge, with a typed confirmation](assets/img/dialog-manage.png)
 
 ## On a phone
 
-The layout stacks into one column and the feed entries become cards.
+The header keeps the project, **New goal** and **More**. The team is folded, the status panel is shorter, the lanes stack and cards are full width. **Pause** moves into **More**.
 
-![The feed on a 390 pixel wide screen](assets/img/monitor-mobile.png)
+![The board on a 390 pixel wide screen](assets/img/monitor-mobile.png)
 
 ## Dark mode
 
 The monitor follows the system colour scheme.
 
-![The monitor in dark mode](assets/img/monitor-feed-dark.png)
+![The board in dark mode](assets/img/monitor-board-dark.png)
 
 ## Monitor-only mode
 
-`make hive-monitor` reads every project's backlog and event log and starts no agents and no Telegram bot. Use it to look at a project, or to put the monitor on another machine that shares the project folders. The email list is read-only in this mode.
+`make hive-monitor` reads every project's backlog and event log and starts no agents and no Telegram bot. Use it to look at a project, or to put the monitor on another machine that shares the project folders. The header has no Pause or New goal, and the email list is read-only.

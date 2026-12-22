@@ -16,7 +16,7 @@ make browser-check     # start Chromium, load a page, take a screenshot
 make browser-test      # the server's own tests (needs a Chromium)
 ```
 
-`make hive-install` and `make hive-restart` install the dependencies when they are missing. At start the hive runs one check and logs `browser MCP: ready (Chromium …)` or what is wrong. The monitor header shows **Browser: not ready** only when the check fails. Click it to run the check again.
+`make hive-install` and `make hive-restart` install the dependencies when they are missing. At start the hive runs one check and logs `browser MCP: ready (Chromium …)` or what is wrong. The **More** menu shows an amber dot only when the check fails. Choose **Check the browser** there to run it again.
 
 ## Which Chromium
 

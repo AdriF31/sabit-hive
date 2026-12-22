@@ -1,0 +1,38 @@
+import { $ } from "./lib/dom.js";
+import { store, on, refreshProjects, startPolling } from "./lib/store.js";
+import { setHidden } from "./lib/component.js";
+import { initTabs } from "./components/tabs.js";
+import { initDialogs } from "./components/dialogs.js";
+import { initHeader } from "./components/header.js";
+import { initNow } from "./components/now.js";
+import { initAlerts } from "./components/alerts.js";
+import { initTeam } from "./components/team.js";
+import { initBoard } from "./components/board.js";
+import { initDecisions } from "./components/decisions.js";
+import { initActivity } from "./components/activity.js";
+import { initGraph } from "./components/graph.js";
+import { initDocs } from "./components/docs.js";
+import { initFiles } from "./components/files.js";
+import { initOutputs } from "./components/outputs.js";
+import { initWelcome } from "./components/welcome.js";
+
+initDialogs();
+initHeader();
+initNow();
+initAlerts();
+initTeam();
+initTabs();
+initBoard();
+initDecisions();
+initActivity();
+initGraph();
+initDocs();
+initFiles();
+initOutputs();
+initWelcome();
+
+on("cur", () => setHidden($("workspace"), !store.cur));
+setHidden($("workspace"), true);
+
+await refreshProjects();
+startPolling();

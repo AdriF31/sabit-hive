@@ -18,7 +18,7 @@ The `spec` pipeline becomes `discover, recon, spec, mockup, api, build, verify, 
 
 ## Answering discovery questions (E9)
 
-When a goal leaves core facts unknown, the PO asks up to five questions, each with a recommended answer. Reply in the banner. A short reply such as "use the recommended answers" is enough. The questions come once per goal, so a new goal may wait for you once.
+When a goal leaves core facts unknown, the PO asks up to five questions, each with a recommended answer. Reply in the card. A short reply such as "use the recommended answers" is enough. The questions come once per goal, so a new goal may wait for you once.
 
 > **Limit** Live verification covers the HTTP behaviour of the backend. Screens are still proven by e2e runs and screenshots. A backend that needs the database needs `make db-up` first.
 

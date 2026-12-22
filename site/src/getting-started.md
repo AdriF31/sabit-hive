@@ -47,11 +47,11 @@ Good goals name the user, the outcome and any hard constraint. For example:
 
 ## Watch, then answer when asked
 
-Open the **Feed**. Nothing else is needed until a red banner at the top asks for you. That happens in the cases listed in [Goals and escalations](goals-and-escalations.html). The first one you will meet is the mockup review: every finished set of mockups waits for you before the item moves on.
+Open the **Board**. Nothing else is needed until the header pill says **Needs you** and the panel under it asks for a decision. That happens in the cases listed in [Goals and escalations](goals-and-escalations.html). The first one you will meet is the mockup review: every finished set of mockups waits for you before the item moves on.
 
-![A banner asking for a mockup review, with Open mockups and Approve](assets/img/monitor-feed.png)
+![The status panel asking for a mockup review, and the card with its reply box](assets/img/monitor-board.png)
 
-Click **Open mockups** to see them at real device sizes, then **Approve**, or type the changes you want and choose **Request changes**.
+Choose **Go to it**, then **Open mockups** to see them at real device sizes. Choose **Approve**, or type the changes you want and choose **Request changes**.
 
 ## Where things are
 

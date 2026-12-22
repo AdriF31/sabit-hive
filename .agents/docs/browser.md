@@ -10,7 +10,7 @@ make browser-check     # start Chromium, load a page, take a screenshot
 make browser-test      # the server's own tests
 ```
 
-`make hive-install` and `make hive-restart` run the install step when `node_modules` is missing. The monitor shows a **Browser: not ready** button in the header only when the check fails. Click it to run the check again.
+`make hive-install` and `make hive-restart` run the install step when `node_modules` is missing. The **More** menu in the monitor shows an amber dot only when the check fails. Choose **Check the browser** there to run it again.
 
 ## Which Chromium
 

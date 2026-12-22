@@ -6,7 +6,7 @@ summary: Teams of AI agents that build software, write theses and migrate legacy
 <h1>A team of agents that <em>works while you don't</em></h1>
 <p class="lede">Sabit Hive runs teams of AI agents on their own. Give it a goal. It plans, specifies, designs, builds, verifies and documents, and it asks you only when something is urgent. A live monitor shows every message, tool call and handoff as it happens.</p>
 <div class="cta"><a class="btn primary" href="getting-started.html">Get started</a><a class="btn ghost" href="concepts.html">How it works</a><a class="btn ghost" href="monitor.html">Tour the monitor</a></div>
-<figure><a class="zoom" href="assets/img/monitor-feed.png"><img src="assets/img/monitor-feed.png" alt="The Sabit Hive monitor: a project waiting on a mockup review, the agents panel and the live feed"></a><figcaption>The monitor in a demo project. An item is waiting for the owner's review; one agent is working. Demo data, made up for these pages.</figcaption></figure>
+<figure><a class="zoom" href="assets/img/monitor-board.png"><img src="assets/img/monitor-board.png" alt="The Sabit Hive monitor: a status panel saying a mockup review needs a decision, the team and the board"></a><figcaption>The monitor in a demo project. One item waits for the owner's review and one agent is working. Demo data, made up for these pages.</figcaption></figure>
 </div></section>
 
 <section class="band"><div class="in">

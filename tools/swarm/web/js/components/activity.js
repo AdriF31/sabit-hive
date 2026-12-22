@@ -1,4 +1,8 @@
-"use strict";
+import { $, h, short, plural, clock, stamp, lasted, matchesQuery } from "../lib/dom.js";
+import { store, on, onReset } from "../lib/store.js";
+import { renderMarkdown } from "../lib/markdown.js";
+import { dataTable } from "./data-table.js";
+
 
 /* The Feed tab: events, tasks and tool calls, one list at a time, with search, filters and order. */
 
@@ -35,7 +39,7 @@ function rowPasses(row, text) {
 
 function buildTasks() {
   const out = [], open = {};
-  for (const e of events) {
+  for (const e of store.events) {
     if (e.kind === "run_start") {
       const t = { run: e.run, agent: e.agent, item: e.item || "", mode: e.text || "", model: e.model || "default", start: Date.parse(e.ts), ts: e.ts, task: e.detail || "", tools: 0, status: "running", credits: 0, result: "", end: 0 };
       out.push(t);
@@ -50,7 +54,7 @@ function buildTasks() {
 
 function buildTools() {
   const out = [], pending = {};
-  for (const e of events) {
+  for (const e of store.events) {
     if (e.kind === "tool") {
       const t = { seq: e.seq, ts: e.ts, agent: e.agent, item: e.item || "", run: e.run || "", name: e.text || "", input: e.detail || "", result: "", output: "", done: false };
       out.push(t);
@@ -117,7 +121,7 @@ function renderFeedControls() {
   $("f-follow-label").classList.toggle("off", $("f-follow").disabled);
 }
 
-function setFeedView(v) {
+export function setFeedView(v) {
   fv.view = v;
   renderFeedControls();
   renderFeed(true);
@@ -130,6 +134,7 @@ function setFeedOrder(dir) {
   renderFeed(true);
 }
 
+let renderedSeq = 0;
 let actFrame = 0;
 function scheduleActivity() {
   if (actFrame) return;
@@ -186,51 +191,66 @@ function evNode(e) {
   return h("li", { class: `ev ${e.kind}` }, h("time", { datetime: e.ts, title: new Date(e.ts).toLocaleString() }, clock(e.ts)), who.children.length ? who : null, body);
 }
 
-function renderFeed(full) {
+export function renderFeed(full) {
   const feed = $("feed");
   const events_ = fv.view === "events";
   feed.hidden = !events_;
   $("activity").hidden = events_;
   if (!events_) { full ? renderActivity() : scheduleActivity(); return; }
   if (full) { feed.replaceChildren(); renderedSeq = 0; }
-  let fresh = events.filter((e) => e.seq > renderedSeq && passes(e));
+  let fresh = store.events.filter((e) => e.seq > renderedSeq && passes(e));
   if (full) fresh = fresh.slice(-FEED_CAP);
   const asc = fv.order === "asc";
   for (const e of fresh) (asc ? feed.append(evNode(e)) : feed.prepend(evNode(e)));
-  renderedSeq = events.length ? events[events.length - 1].seq : 0;
+  renderedSeq = store.events.length ? store.events[store.events.length - 1].seq : 0;
   while (feed.children.length > FEED_CAP) (asc ? feed.firstChild : feed.lastChild).remove();
   if (asc && $("f-follow").checked && fresh.length) feed.lastElementChild.scrollIntoView({ block: "end" });
   renderFeedEmpty();
 }
 
 /* fv.total: how many rows exist before filtering in a table view; -1 when there are rows to show. */
-function renderFeedEmpty() {
+export function renderFeedEmpty() {
   const p = $("feed-empty");
   let msg = "";
   const filtered = !!(filterValues().a || filterValues().i || filterValues().r || filterValues().q);
-  if (eventsFailed) msg = "Could not load events. Reload the page.";
-  else if (!eventsLoaded) msg = "Loading events.";
-  else if (fv.view === "events" && !$("feed").children.length) msg = events.length ? "No events match." : "No events yet. Add a goal to start.";
+  if (store.eventsFailed) msg = "Could not load events. Reload the page.";
+  else if (!store.eventsLoaded) msg = "Loading events.";
+  else if (fv.view === "events" && !$("feed").children.length) msg = store.events.length ? "No events match." : "No events yet. Add a goal to start.";
   else if (fv.view !== "events" && fv.total >= 0) msg = fv.total && filtered ? "Nothing matches." : fv.view === "tasks" ? "No tasks yet." : "No tool calls yet.";
   p.textContent = msg;
   p.hidden = !msg;
 }
 
-function onEvent(e) {
-  if (e.seq <= lastSeq) return;
-  lastSeq = e.seq;
-  events.push(e);
-  if (events.length > 5000) events = events.slice(-5000);
-  renderFeed(false);
-  if (["handoff", "question", "answer"].includes(e.kind)) renderGraph();
-  if (e.kind === "run_start") toastRunStart(e);
-  if (["run_start", "run_end", "escalation", "handoff"].includes(e.kind)) refreshState();
-}
-
-function initActivity() {
+export function initActivity() {
   for (const [id, v] of [["v-events", "events"], ["v-tasks", "tasks"], ["v-tools", "tools"]]) $(id).addEventListener("click", () => setFeedView(v));
   for (const id of ["f-agent", "f-item"]) $(id).addEventListener("change", () => renderFeed(true));
   for (const id of ["f-run", "f-q"]) $(id).addEventListener("input", () => renderFeed(true));
   $("f-order").addEventListener("click", () => setFeedOrder(feedOrder() === "desc" ? "asc" : "desc"));
   renderFeedControls();
+  on("state", () => {
+    if (!store.state) return;
+    fillSelect($("f-agent"), store.state.agents.map((x) => x.name));
+    fillSelect($("f-item"), store.state.items.map((x) => x.id));
+    renderFeedEmpty();
+  });
+  on("events", () => {
+    if (!store.eventsLoaded && !store.eventsFailed) { renderFeedEmpty(); return; }
+    renderFeed(!renderedSeq && !$("feed").children.length);
+    if (fv.view !== "events") scheduleActivity();
+  });
+  onReset(() => {
+    $("feed").replaceChildren();
+    renderedSeq = 0;
+    for (const id of ["f-run", "f-agent", "f-item", "f-q"]) $(id).value = "";
+    fv.limit = { tasks: 200, tools: 200 };
+    renderFeedEmpty();
+  });
+}
+
+function fillSelect(sel, values) {
+  const current = sel.value;
+  const have = [...sel.options].slice(1).map((o) => o.value).join();
+  if (have === values.join()) return;
+  sel.replaceChildren(h("option", { value: "" }, "All"), ...values.map((v) => h("option", { value: v }, v)));
+  sel.value = values.includes(current) ? current : "";
 }

@@ -71,7 +71,7 @@ To add a preset, see "Adding a preset" in `.agents/docs/presets.md`. `software-e
 make hive            # starts the team and the monitor
 ```
 
-Projects are created in `~/sabit-hive-project`, which the hive creates on start (change `projectsDir` in `swarm.config.json`; `~`, absolute, and repository-relative paths work). Open <http://127.0.0.1:7777>, choose **New project**, name it, then **New goal** and describe what you want built. Creating a project installs its dependencies and creates its database in the shared PostgreSQL; agents start when that finishes. Watch the **Feed**. Nothing else is needed until the banner at the top asks for you.
+Projects are created in `~/sabit-hive-project`, which the hive creates on start (change `projectsDir` in `swarm.config.json`; `~`, absolute, and repository-relative paths work). Open <http://127.0.0.1:7777>, choose **New project**, name it, then **New goal** and describe what you want built. Creating a project installs its dependencies and creates its database in the shared PostgreSQL; agents start when that finishes. Watch the **Board**. Nothing else is needed until the header says **Needs you**.
 
 ## Run as a background service
 
@@ -117,11 +117,11 @@ Flags (run from `tools/swarm`): `go run . --root ../.. --addr 127.0.0.1:7777 [--
 
 ## The monitor
 
-- **Header:** the project switcher, **New project** and **Manage** (remove or purge a project), **Notifications** (who gets email, and about which projects), a **Browser: not ready** button only when the headless browser fails its check, the swarm state of the selected project, autonomy mode and credits used. **Pause**, **Resume** and **New goal** are here. Under it a rail of eight stages shows how many items sit in each and flags any that are running, waiting for review, blocked or escalated.
-- **Alerts:** a red or amber block at the top for an escalation (with a reply box), a stuck goal (with **Retry**), or a paused swarm.
-- **Agents:** what each agent is doing now. Selecting one filters the feed to it.
-- **Feed:** every message, tool call and result, handoff, question, answer and escalation, live. Filter by agent, item or run. Tool calls are hidden until you tick **Tool calls**.
-- **Items:** each backlog item with a stage track, owner, status, its handoffs and questions.
+- **Header:** the project switcher, a status pill (`Working`, `Needs you`, `Paused`, `Setting up`, `Idle`), **Pause** or **Resume**, **New goal**, and **More** (new project, manage or remove a project, email notifications, a browser check, and a link to the documentation). An amber dot on **More** appears only when the headless browser fails its check.
+- **Status panel:** one sentence on where things stand and what to do about it ("BL-004 needs your decision", "frontend is working", "Setup failed"), with the button that acts on it. It also shows progress, the credits used and a strip of stages: choose a stage to filter the board.
+- **Board** (the home view): every backlog item as a card, grouped by who has to act next: **Needs you** (the reply box is on the card), **Working now**, **Up next** and **Done**. A card shows a plain status, its stage and step, its owner, the last handoff and its history. Cards update in place, so a half-typed reply or an open history survives every refresh.
+- **Team:** what each agent is doing now. Selecting one opens Activity filtered to it.
+- **Activity:** every message, tool call and result, handoff, question, answer and escalation, live, as Events, Tasks or Tool calls. Filter by agent, item or run.
 - **Interactions:** a graph and a table of who handed work to or asked whom.
 - **Decisions:** the records in `docs/decisions/`. Review these to see what the team assumed.
 - **Docs:** everything the team wrote, read-only, rendered in the page: requirements, a backlog board, the brief and design system, a mockup gallery, the ERD and other Mermaid diagrams, the API file, decisions, ADRs and user docs. Search filters by title or path. Mermaid is drawn by a bundled copy of the library (`tools/swarm/vendor/`, MIT) in a sandboxed frame with no network access.
@@ -129,7 +129,7 @@ Flags (run from `tools/swarm`): `go run . --root ../.. --addr 127.0.0.1:7777 [--
 - **Files** (presets with uploads): upload your files into the project, with progress, checks and a suggested goal once they are in.
 - **Output** (presets with outputs): the produced files, previewed and downloadable.
 
-The monitor works in light and dark and on a phone. Design notes: `tools/swarm/DESIGN.md`. Accessibility and the antislop gate report: `tools/swarm/ANTISLOP-REPORT.md`.
+The monitor works in light and dark and is compact on a phone. It is built from small components that update in place (`tools/swarm/web/js`, plain ES modules, no build step). Design notes: `tools/swarm/DESIGN.md`. Accessibility and the antislop gate report: `tools/swarm/ANTISLOP-REPORT.md`.
 
 ## Autonomy and escalation
 
@@ -147,9 +147,9 @@ By default (`"autonomy": "full"`) you are not asked for approvals. Agents decide
 | E8 | Mockup review: every finished mockup batch waits for you before the item leaves the mockup stage, in any autonomy mode (`"mockupReview": false` turns it off) |
 | E9 | `software-engineering-fde` only: discovery questions. Fewer than three core facts about a goal are known, so the PO asks up to five questions, once per goal, each with a recommended answer. The reply goes to `swarm-po` |
 
-An E8 banner has **Open mockups** (the gallery in the Docs tab), **Approve**, and a box for the changes you want; the button becomes **Request changes** when you type. An E8 reply goes to `swarm-po`, which releases the item to the next stage or sends it back to `swarm-ux`.
+An E8 card has **Open mockups** (the gallery in the Docs tab), **Approve**, and a box for the changes you want; the button becomes **Request changes** when you type. An E8 reply goes to `swarm-po`, which releases the item to the next stage or sends it back to `swarm-ux`.
 
-Reply in the banner. Your reply is written to the item's handoff log and `swarm-master` carries it out (deploy, migration, environment fix, applying a credential), then `swarm-po` continues the item. Set `"autonomy": "gated"` to make every approval wait for you, which suits a first run. Full rules: `.agents/docs/autonomy.md`.
+Reply in the card under **Needs you** on the Board. Your reply is written to the item's handoff log and `swarm-master` carries it out (deploy, migration, environment fix, applying a credential), then `swarm-po` continues the item. Set `"autonomy": "gated"` to make every approval wait for you, which suits a first run. Full rules: `.agents/docs/autonomy.md`.
 
 ## Configuration
 
@@ -190,7 +190,7 @@ The Telegram adapter (`tools/swarm/telegram.go`) runs in-process inside `make hi
 
 ## Headless browser
 
-Agents that need to look at a page (`swarm-ux`, `swarm-frontend`, `swarm-qa`, `swarm-tech-writer`, and the migration's recorder, builder and parity checker) get a browser from the hive itself: an MCP server over stdio (`tools/browser-mcp`) that uses a Chromium already on the host, so it does not depend on `playwright install`. Run `make browser-setup` once; the hive registers it in each project's `.kiro/settings/mcp.json`. It reaches only loopback and project files, and saves screenshots only into media folders. The monitor header shows **Browser: not ready** when the check fails. See [.agents/docs/browser.md](.agents/docs/browser.md). Kiro runner only.
+Agents that need to look at a page (`swarm-ux`, `swarm-frontend`, `swarm-qa`, `swarm-tech-writer`, and the migration's recorder, builder and parity checker) get a browser from the hive itself: an MCP server over stdio (`tools/browser-mcp`) that uses a Chromium already on the host, so it does not depend on `playwright install`. Run `make browser-setup` once; the hive registers it in each project's `.kiro/settings/mcp.json`. It reaches only loopback and project files, and saves screenshots only into media folders. The **More** menu shows an amber dot when the check fails. See [.agents/docs/browser.md](.agents/docs/browser.md). Kiro runner only.
 
 ## Working with the backlog
 
@@ -217,7 +217,7 @@ Goals you submit land in `docs/backlog/goals/`. Agents ask each other questions 
 | Nothing starts | `agy` / `kiro-cli` is not authenticated or not on `PATH`. Run `agy` (or `kiro-cli login`), and set `SWARM_AGY_BIN` / `SWARM_KIRO_BIN` in `.env` if needed |
 | Kiro fails with `Mode 'swarm-*' not found` | Installed `kiro-cli` is older than 3.x (v3 agent format is unsupported on 2.x). Run `kiro-cli update` to upgrade to 3.x, or switch to `SWARM_RUNNER=agy` |
 | An agent says it has no write/edit/shell tools | Check that `.agents/agents/<agent>/agent.md` lists `tools:` (`read_file`, `write_file`, `edit_file`, `run_command`) in its YAML frontmatter |
-| Item escalated with E5 | Three runs changed nothing. Read the item's last handoff row and the feed, fix the cause, then reply in the banner |
+| Item escalated with E5 | Three runs changed nothing. Read the item's last handoff row and the feed, fix the cause, then reply in the card on the Board |
 | "Goal ... was not planned" | The PO could not plan it. Check the feed, then **Retry** |
 | QA reports `db-ddl-check` failed | The database is down. Run `make db-up migrate-up` |
 | Port 7777 in use | Run the scheduler directly with another `--addr` |

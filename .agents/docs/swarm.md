@@ -88,12 +88,13 @@ make hive-monitor    # monitor only, starts no agents and no Telegram bot
 
 If `agy` or `kiro-cli` is not on `$PATH`, set `SWARM_AGY_BIN` or `SWARM_KIRO_BIN` in `.env` (and optionally `SWARM_RUNNER=auto|agy|kiro`, or `--runner`). Custom agent definitions in `.agents/agents/*/agent.md` (for `agy`) must declare `tools:` (`read_file`, `write_file`, `edit_file`, `run_command`) in YAML frontmatter, while `.kiro/agents/*.json` configures `kiro-cli`. For `swarm-ux` FigCraft MCP integration (`figcraft-cli` + `FigCraft.app`), see `figcraft.md`.
 
-- **Agents:** who is running what, and the last thing they said.
-- **Feed:** three lists of the live event log. *Events* are messages (rendered as Markdown), handoffs, questions, answers, run starts and ends; *Tasks* is one row per run with agent, item, mode, status, time taken, tool count and credits; *Tool calls* is one row per call with its input and output. All three share a search box (every word must match, in any order), the agent, item and run filters, and a Newest or Oldest first button. In Tasks and Tool calls every column header sorts. A toast appears when a task starts while the page is open; the Toasts switch in the header mutes it.
-- **Board:** backlog items by stage, with handoffs and questions.
+- **Status panel:** one sentence on where things stand and the button that acts on it, with progress and a stage strip that filters the board.
+- **Team:** who is running what, and the last thing they said.
+- **Activity:** three lists of the live event log. *Events* are messages (rendered as Markdown), handoffs, questions, answers, run starts and ends; *Tasks* is one row per run with agent, item, mode, status, time taken, tool count and credits; *Tool calls* is one row per call with its input and output. All three share a search box (every word must match, in any order), the agent, item and run filters, and a Newest or Oldest first button. In Tasks and Tool calls every column header sorts. A toast appears when a task starts while the page is open; the Toasts switch in the header mutes it.
+- **Board:** the home view. Backlog items as cards in lanes by who acts next (Needs you, Working now, Up next, Done), with handoffs and questions in each card's history.
 - **Interactions:** a map of who handed to, asked or answered whom, with the router in the middle, and the same facts as a searchable, sortable list. Click an agent (or focus it and press Enter) to narrow the list to it.
 - **Decisions:** records in `docs/decisions/`, with assumptions flagged.
-- **Escalations:** a red banner with a reply box. **New goal** and **Pause** are in the header.
+- **Escalations:** a card in the **Needs you** lane with a reply box. **New goal** and **Pause** are in the header; project, notification and browser settings are under **More**.
 
 Design direction and the antislop report are in `tools/swarm/DESIGN.md` and `tools/swarm/ANTISLOP-REPORT.md`.
 

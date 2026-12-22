@@ -120,6 +120,7 @@ hive-logs: ## Follow the service log
 	./scripts/hive-service.sh logs
 hive-test: ## Test the scheduler and monitor (no credits used)
 	cd tools/swarm && go vet ./... && go test -race -count=1 ./...
+	@if command -v node >/dev/null; then node --test tools/swarm/webtest/*.test.mjs; else echo "node not found: skipped the monitor's model tests"; fi
 
 browser-setup: ## Install the headless browser MCP's dependencies (uses an installed Chromium, downloads none)
 	PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm ci --prefix tools/browser-mcp --no-audit --no-fund

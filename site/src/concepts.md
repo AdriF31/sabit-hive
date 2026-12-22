@@ -38,7 +38,7 @@ An item is the file `docs/backlog/BL-###-slug.md`. You normally never write one.
 
 Below the front matter: the **Goal**, the **Artifacts** (links only), the append-only **Handoff log**, a **Questions** table and an **Escalation** section. Agents do not talk during a run. They ask in the Questions table, set `status: blocked` and stop. The PO answers or routes it.
 
-![The Items tab: each backlog item with its stage track, owner and status](assets/img/monitor-items.png)
+![The Board: each backlog item as a card with its stage bar, owner and status](assets/img/monitor-board.png)
 
 ## What the scheduler does on each tick
 

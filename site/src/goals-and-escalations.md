@@ -30,17 +30,17 @@ By default (`"autonomy": "full"`) you are not asked for approvals. Agents stop f
 | E8 | Mockup review: every finished mockup batch waits for you before the item leaves the mockup stage, in any autonomy mode |
 | E9 | `software-engineering-fde` only: discovery questions. Fewer than three core facts about a goal are known, so the PO asks up to five questions, once per goal, each with a recommended answer |
 
-An escalation's banner states the one decision it needs and a recommended answer.
+An escalation's card states the one decision it needs and a recommended answer.
 
 ## Replying
 
-Reply in the banner. Your reply is written to the item's handoff log, and `swarm-master` carries it out (a deploy, a migration, an environment fix, applying a credential). Then `swarm-po` continues the item. A destructive step such as a force-push, `rm -rf`, dropping data or `sudo` needs your reply to name it.
+Reply in the card under **Needs you** on the Board. Your reply is written to the item's handoff log, and `swarm-master` carries it out (a deploy, a migration, an environment fix, applying a credential). Then `swarm-po` continues the item. A destructive step such as a force-push, `rm -rf`, dropping data or `sudo` needs your reply to name it.
 
 E5, E6 and E7 are not decisions, they are things to fix. For E5 read the item's last handoff row and the feed, fix the cause, then reply. For E6 raise `maxCredits` or approve the spend. For E7 repair the environment (for example `make db-up migrate-up` when the database is down).
 
 ## Mockup review (E8)
 
-When the designer finishes a batch of mockups, the item waits for you. The banner has three controls:
+When the designer finishes a batch of mockups, the item waits for you. The card has three controls:
 
 - **Open mockups** opens the mockup gallery in the Docs tab.
 - **Approve** releases the item to the next stage.

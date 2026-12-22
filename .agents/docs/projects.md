@@ -39,7 +39,7 @@ Run `make dev` inside `~/sabit-hive-project/<name>`. The API listens on `PORT` a
 - Every project has its own scheduler, `parallel` and `maxCredits` (its own `swarm.config.json`), and runs at the same time as the others.
 - The URL carries the project (`/?project=name`). Open two tabs to watch two projects.
 - `maxCreditsTotal` in the hive's `swarm.config.json` caps credits across all projects (0 = no cap). At the cap every project pauses (E6).
-- An escalation in a project you are not viewing appears as a banner in the current one, and the switcher marks the project.
+- An escalation in a project you are not viewing appears as an alert in the current one, and the switcher marks the project.
 
 ## Limits
 

@@ -23,7 +23,7 @@ The `thesis` preset writes, imports, edits and formats a thesis as a Microsoft W
 
 Choose **New project**, pick **Thesis**, and name it. Setup creates a Python virtual environment and installs `python-docx`, `lxml` and `pypdf`, so it needs Python 3.8 or newer and network access.
 
-![A thesis project in the monitor with its six agents and the Files and Output tabs](assets/img/thesis-feed.png)
+![A thesis project in the monitor: the Files and Output tabs sit beside the board](assets/img/thesis-board.png)
 
 ### 2. Upload your thesis and the rules
 

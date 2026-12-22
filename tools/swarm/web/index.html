@@ -11,54 +11,26 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<header class="top">
-  <div class="bar">
-    <h1>Sabit <span class="hive">Hive</span></h1>
-    <label class="sr" for="project">Project</label>
-    <select id="project" hidden></select>
-    <button id="manage-project" type="button" hidden>Manage</button>
-    <button id="new-project" type="button" hidden>New project</button>
-    <button id="open-notify" type="button">Notifications</button>
-    <button id="browser-state" type="button" hidden>Browser: not ready</button>
-    <span id="browser-msg" class="meta" role="status"></span>
-    <span id="run-state" class="pill" role="status">Connecting</span>
-    <span id="autonomy" class="meta"></span>
-    <span id="credits" class="meta"></span>
-    <span class="spacer"></span>
-    <button id="toast-toggle" type="button">Toasts on</button>
-    <button id="toggle-run" type="button" hidden>Pause</button>
-    <button id="new-goal" type="button" class="primary" hidden>New goal</button>
-  </div>
-  <ol id="rail" class="rail" aria-label="Items per stage"></ol>
-</header>
+<a class="skip" href="#main">Skip to the board</a>
+<header class="top" id="c-header"></header>
 
-<section id="no-project" class="empty-state" hidden>
-  <h2>No projects yet</h2>
-  <p id="no-project-text"></p>
-  <button id="no-project-new" type="button" class="primary" hidden>New project</button>
-</section>
+<section id="c-welcome" class="welcome" hidden></section>
 
-<div id="workspace">
-<section id="alerts" aria-live="assertive"></section>
+<div id="workspace" hidden>
+  <section id="c-now" class="now" hidden></section>
+  <section id="c-alerts" class="alerts" aria-live="polite"></section>
 
-<div class="layout">
-  <aside aria-labelledby="agents-h">
-    <h2 id="agents-h">Agents</h2>
-    <ul id="agents" class="agents"></ul>
-  </aside>
+  <div class="layout">
+    <aside id="c-team" class="team"></aside>
 
-  <main>
-    <div class="tabs" role="tablist" aria-label="Views">
-      <button role="tab" id="t-feed" aria-controls="p-feed" aria-selected="true">Feed</button>
-      <button role="tab" id="t-board" aria-controls="p-board" aria-selected="false" tabindex="-1">Items</button>
-      <button role="tab" id="t-graph" aria-controls="p-graph" aria-selected="false" tabindex="-1">Interactions</button>
-      <button role="tab" id="t-dec" aria-controls="p-dec" aria-selected="false" tabindex="-1">Decisions</button>
-      <button role="tab" id="t-docs" aria-controls="p-docs" aria-selected="false" tabindex="-1">Docs</button>
-      <button role="tab" id="t-files" aria-controls="p-files" aria-selected="false" tabindex="-1" hidden>Files</button>
-      <button role="tab" id="t-output" aria-controls="p-output" aria-selected="false" tabindex="-1" hidden>Output</button>
-    </div>
+    <main id="main">
+      <div id="c-tabs" class="tabs"></div>
 
-    <section id="p-feed" role="tabpanel" aria-labelledby="t-feed">
+      <section id="p-board" role="tabpanel" aria-labelledby="t-board">
+        <div id="c-board"></div>
+      </section>
+
+<section id="p-feed" role="tabpanel" aria-labelledby="t-feed" hidden>
       <div class="viewbar">
         <div class="seg" role="group" aria-label="List">
           <button type="button" id="v-events" aria-pressed="true">Events</button>
@@ -81,15 +53,6 @@
       <ol id="feed" class="feed" aria-label="Events"></ol>
       <div id="activity" hidden></div>
       <p id="feed-empty" class="empty" hidden></p>
-    </section>
-
-    <section id="p-board" role="tabpanel" aria-labelledby="t-board" hidden>
-      <div class="viewbar">
-        <label class="sr" for="b-q">Search items</label>
-        <input id="b-q" class="search" type="search" placeholder="Search" autocomplete="off">
-      </div>
-      <ol id="board" class="items"></ol>
-      <p id="board-empty" class="empty" hidden>No items. Add a goal.</p>
     </section>
 
     <section id="p-graph" role="tabpanel" aria-labelledby="t-graph" hidden>
@@ -151,33 +114,38 @@
         <button type="button" id="files-goal" class="primary">Add goal</button>
       </div>
     </section>
-  </main>
-</div>
+
+    </main>
+  </div>
 </div>
 
 <dialog id="goal-dialog" aria-labelledby="goal-l">
   <form method="dialog" id="goal-form">
-    <label id="goal-l" for="goal-text" class="dlg-title">New goal</label>
+    <label id="goal-l" for="goal-text" class="dlg-title">What should the team do?</label>
+    <p class="legend">Describe the result you want, who it is for and anything it must or must not do. The product owner plans it into items you will see on the board.</p>
     <fieldset class="modes" id="goal-modes">
-      <legend class="sr-only">Mode</legend>
+      <legend class="sr-only">Kind of goal</legend>
     </fieldset>
-    <textarea id="goal-text" rows="8" required maxlength="20000"></textarea>
+    <textarea id="goal-text" rows="7" required maxlength="20000"></textarea>
     <p id="goal-err" class="err" role="alert"></p>
     <div class="row">
       <button type="button" id="goal-cancel">Cancel</button>
-      <button type="submit" class="primary">Add goal</button>
+      <button type="submit" class="primary">Send to the team</button>
     </div>
   </form>
 </dialog>
 <dialog id="project-dialog" aria-labelledby="project-l">
   <form method="dialog" id="project-form">
     <label id="project-l" for="project-name" class="dlg-title">New project</label>
-    <input id="project-name" type="text" required minlength="3" maxlength="32" pattern="[a-z][a-z0-9\-]{1,30}[a-z0-9]" autocomplete="off" spellcheck="false" aria-describedby="project-hint">
-    <p id="project-hint" class="legend"></p>
-    <div id="project-preset-row" hidden>
-      <label for="project-preset" class="legend">Preset</label>
-      <select id="project-preset"></select>
-    </div>
+    <p class="legend">A project is its own folder with its own team, backlog and history.</p>
+    <label for="project-name" class="field">Name</label>
+    <input id="project-name" type="text" required minlength="3" maxlength="32" pattern="[a-z][a-z0-9\-]{1,30}[a-z0-9]" autocomplete="off" spellcheck="false" aria-describedby="project-hint project-where">
+    <p id="project-hint" class="legend">3 to 32 characters: lowercase letters, digits and hyphens, starting with a letter.</p>
+    <p id="project-where" class="legend mono"></p>
+    <fieldset class="modes cards-col" id="project-presets-row" hidden>
+      <legend class="field">Kind of team</legend>
+      <div id="project-presets"></div>
+    </fieldset>
     <p id="project-err" class="err" role="alert"></p>
     <div class="row">
       <button type="button" id="project-cancel">Cancel</button>
@@ -237,11 +205,6 @@
     <button type="button" id="notify-close">Close</button>
   </div>
 </dialog>
-<ol id="toasts" class="toasts" aria-live="polite" aria-label="Notifications"></ol>
-<script src="table.js"></script>
-<script src="toast.js"></script>
-<script src="activity.js"></script>
-<script src="graph.js"></script>
-<script src="app.js"></script>
+<script type="module" src="js/main.js"></script>
 </body>
 </html>

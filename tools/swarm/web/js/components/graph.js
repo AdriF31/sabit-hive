@@ -1,4 +1,7 @@
-"use strict";
+import { $, h, short, plural, stamp, matchesQuery } from "../lib/dom.js";
+import { store, on, onReset } from "../lib/store.js";
+import { dataTable } from "./data-table.js";
+
 
 /* The Interactions tab. The map shows who handed work to, asked, or answered whom. The agent that routes work
    (the preset's router) sits in the middle because most traffic goes through it. Choosing an agent narrows
@@ -15,7 +18,7 @@ const svgEl = (tag, attrs, text) => {
   return el;
 };
 
-const interEvents = () => events.filter((e) => KINDS.includes(e.kind));
+const interEvents = () => store.events.filter((e) => KINDS.includes(e.kind));
 
 /* Where each name sits: the router in the middle, "user" at the top, the rest evenly on an ellipse. */
 function layoutNodes(names, hub) {
@@ -51,7 +54,8 @@ function selectNode(name) {
   renderGraph(true);
 }
 
-function renderGraph(force) {
+export function renderGraph(force) {
+  const state = store.state;
   if (!state) return;
   const names = [...state.agents.map((a) => a.name), "user"];
   const hub = (state.preset && state.preset.router) || "";
@@ -75,6 +79,7 @@ function renderGraph(force) {
 }
 
 function drawMap(names, hub, agg, lastKey) {
+  const state = store.state;
   const svg = $("graph");
   const { W, H, pos } = layoutNodes(names, hub);
   svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
@@ -168,7 +173,7 @@ function renderInterBar(shown, total) {
   $("i-order").textContent = ig.sort.key !== "ts" ? "Sort by time" : ig.sort.dir === "desc" ? "Newest first" : "Oldest first";
 }
 
-function initGraph() {
+export function initGraph() {
   $("i-q").addEventListener("input", () => { ig.limit = 50; renderGraph(); });
   $("i-clear").addEventListener("click", () => { ig.node = null; renderGraph(true); });
   $("i-order").addEventListener("click", () => { ig.sort = { key: "ts", dir: ig.sort.key === "ts" && ig.sort.dir === "desc" ? "asc" : "desc" }; ig.tableSig = ""; renderGraph(); });
@@ -178,4 +183,9 @@ function initGraph() {
     return h("li", {}, s, k);
   }), h("li", {}, "Width is count"));
   $("graph-key").replaceChildren(key);
+  on("state", () => { if (isGraphOpen()) renderGraph(); });
+  on("events", () => { if (isGraphOpen()) renderGraph(); });
+  onReset(() => { ig.node = null; ig.sig = ""; ig.tableSig = ""; ig.limit = 50; $("i-q").value = ""; });
 }
+
+const isGraphOpen = () => !$("p-graph").hidden;

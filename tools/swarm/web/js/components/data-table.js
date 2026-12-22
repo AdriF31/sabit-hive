@@ -1,4 +1,4 @@
-"use strict";
+import { h } from "../lib/dom.js";
 
 /* A sortable list table. Used by the task list, the tool-call list and the interaction list.
    cols: [{ key, label, sortable, value(row), cell(row), cls }]. sort: { key, dir }. */
@@ -16,15 +16,7 @@ function sortRows(rows, cols, sort) {
   });
 }
 
-/* Words typed in a search box. Every word must appear somewhere in the text, in any order. */
-function matchesQuery(q, text) {
-  const words = q.toLowerCase().split(/\s+/).filter(Boolean);
-  if (!words.length) return true;
-  const t = text.toLowerCase();
-  return words.every((w) => t.includes(w));
-}
-
-function dataTable({ caption, cols, rows, sort, onSort, limit, onMore }) {
+export function dataTable({ caption, cols, rows, sort, onSort, limit, onMore }) {
   const sorted = sortRows(rows, cols, sort);
   const shown = sorted.slice(0, limit);
   const head = cols.map((c) => {
@@ -42,20 +34,4 @@ function dataTable({ caption, cols, rows, sort, onSort, limit, onMore }) {
   return h("div", { class: "datatable" },
     h("div", { class: "scroll" }, h("table", {}, h("caption", { class: "sr" }, caption), h("thead", {}, h("tr", {}, head)), h("tbody", {}, body))),
     more);
-}
-
-/* Date and time for lists that can span days: the time today, the day and time otherwise. */
-function stamp(ts) {
-  const d = new Date(ts);
-  if (isNaN(d)) return "";
-  const t = d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
-  return d.toDateString() === new Date().toDateString() ? t : d.toLocaleDateString([], { month: "short", day: "numeric" }) + " " + t;
-}
-
-function lasted(ms) {
-  if (!(ms >= 0)) return "";
-  const s = Math.round(ms / 1000);
-  if (s < 60) return s + "s";
-  const m = Math.floor(s / 60);
-  return m < 60 ? `${m}m ${s % 60}s` : `${Math.floor(m / 60)}h ${m % 60}m`;
 }
