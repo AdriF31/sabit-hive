@@ -51,7 +51,8 @@ type EmailConfig struct {
 	dedupFor time.Duration
 }
 
-// emailConfigFromEnv returns nil when email is not configured. Host, From and at least one recipient are required.
+// emailConfigFromEnv returns nil when email is not configured. Host and From are required. SWARM_EMAIL_TO is read
+// only to seed the email list the first time (see SubStore.Init); after that the list lives in the database.
 func emailConfigFromEnv() (*EmailConfig, error) {
 	c := &EmailConfig{
 		Host:     strings.TrimSpace(os.Getenv("SWARM_SMTP_HOST")),
@@ -78,8 +79,8 @@ func emailConfigFromEnv() (*EmailConfig, error) {
 }
 
 func (c *EmailConfig) normalize() error {
-	if c.Host == "" || c.From == "" || len(c.To) == 0 {
-		return fmt.Errorf("email needs SWARM_SMTP_HOST, SWARM_SMTP_FROM and SWARM_EMAIL_TO")
+	if c.Host == "" || c.From == "" {
+		return fmt.Errorf("email needs SWARM_SMTP_HOST and SWARM_SMTP_FROM")
 	}
 	if c.Port == "" {
 		c.Port = "587"
@@ -374,10 +375,13 @@ func (c *EmailConfig) SendTest(ctx context.Context) error {
 		Link: firstNonEmpty(c.BaseURL, ""), Time: time.Now().Format("2006-01-02 15:04 MST")})
 }
 
-// EmailNotifier sends an email for each escalation and E-coded pause of every project.
+// EmailNotifier sends an email for each escalation and E-coded pause of every project, to each subscriber who
+// wants mail about that project. Every subscriber gets a message of their own.
 type EmailNotifier struct {
 	C *EmailConfig
 	M *Manager
+	// Store is the email list. Without one (tests) the addresses in C.To get every email.
+	Store *SubStore
 
 	mu      sync.Mutex
 	watched map[string]bool
@@ -429,50 +433,101 @@ func (n *EmailNotifier) watch(ctx context.Context, p *Project) {
 	}
 }
 
-// handle sends the email for one event. The same project, item and reason is sent once per dedup window.
+// recipients returns who gets mail about this project.
+func (n *EmailNotifier) recipients(project string) []Subscriber {
+	if n.Store != nil {
+		return n.Store.RecipientsFor(project)
+	}
+	var out []Subscriber
+	for _, a := range n.C.To {
+		out = append(out, Subscriber{Email: a, Enabled: true, AllProjects: true})
+	}
+	return out
+}
+
+// handle sends the email for one event. The same project, item, reason and recipient is sent once per dedup
+// window, so a person added later still gets the next event.
 func (n *EmailNotifier) handle(ctx context.Context, project, root string, ev Event) {
 	d, ok := n.C.emailDataFor(project, root, ev)
 	if !ok {
 		return
 	}
-	key := project + "|" + d.Kind + "|" + d.Item + "|" + d.Reason
-	n.mu.Lock()
-	now := time.Now()
-	for k, at := range n.sent {
-		if now.Sub(at) > n.C.dedupFor {
-			delete(n.sent, k)
+	for _, r := range n.recipients(project) {
+		r := r
+		key := project + "|" + d.Kind + "|" + d.Item + "|" + d.Reason + "|" + strings.ToLower(r.Email)
+		n.mu.Lock()
+		now := time.Now()
+		for k, at := range n.sent {
+			if now.Sub(at) > n.C.dedupFor {
+				delete(n.sent, k)
+			}
 		}
-	}
-	if _, dup := n.sent[key]; dup {
-		n.mu.Unlock()
-		return
-	}
-	n.sent[key] = now
-	n.mu.Unlock()
-	go func() {
-		if err := n.C.Deliver(ctx, d); err != nil && ctx.Err() == nil {
-			log.Printf("email: not sent for %s %s: %v", project, firstNonEmpty(d.Item, d.Kind), err)
-			n.mu.Lock()
-			delete(n.sent, key) // let a later identical event try again
+		if _, dup := n.sent[key]; dup {
 			n.mu.Unlock()
+			continue
 		}
-	}()
+		n.sent[key] = now
+		n.mu.Unlock()
+		go func() {
+			cc := *n.C
+			cc.To = []string{r.Email}
+			err := cc.Deliver(ctx, d)
+			if n.Store != nil {
+				n.Store.RecordResult(r.ID, err)
+			}
+			if err != nil && ctx.Err() == nil {
+				log.Printf("email: not sent to %s for %s %s: %v", r.Email, project, firstNonEmpty(d.Item, d.Kind), err)
+				n.mu.Lock()
+				delete(n.sent, key) // let a later identical event try again
+				n.mu.Unlock()
+			}
+		}()
+	}
 }
 
-// runEmailTest is the --email-test flag: send one sample mail and report the result.
+// runEmailTest is the --email-test flag: send one sample mail to every enabled subscriber and report the result.
 func runEmailTest() {
 	c, err := emailConfigFromEnv()
 	if err != nil {
 		log.Fatalf("email settings: %v", err)
 	}
 	if c == nil {
-		log.Fatal("email is not configured: set SWARM_SMTP_HOST, SWARM_SMTP_FROM and SWARM_EMAIL_TO")
+		log.Fatal("email is not configured: set SWARM_SMTP_HOST and SWARM_SMTP_FROM")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
 	c.backoff = nil
-	if err := c.SendTest(ctx); err != nil {
-		log.Fatalf("test email failed: %v", err)
+	store := newSubStore(dockerPsql(sharedPgContainer), hiveDB(), filepath.Join(hiveConfigDir(), "subscribers.json"), true)
+	store.LoadFallback(c.To)
+	if err := store.Refresh(ctx); err != nil {
+		log.Printf("email list: %v; using the %s", err, store.Status().Source)
 	}
-	fmt.Printf("test email sent to %s via %s:%s (%s)\n", strings.Join(c.To, ", "), c.Host, c.Port, c.Security)
+	var to []string
+	for _, r := range store.List() {
+		if r.Enabled {
+			to = append(to, r.Email)
+		}
+	}
+	if len(to) == 0 {
+		log.Fatal("nobody to send to: add an address in the monitor (Notifications)")
+	}
+	for _, a := range to {
+		cc := *c
+		cc.To = []string{a}
+		if err := cc.SendTest(ctx); err != nil {
+			log.Fatalf("test email to %s failed: %v", a, err)
+		}
+		fmt.Printf("test email sent to %s via %s:%s (%s)\n", a, c.Host, c.Port, c.Security)
+	}
+}
+
+// seedFromEnv is the addresses in SWARM_EMAIL_TO. They are imported into the database once, the first time it is set up.
+func seedFromEnv() []string {
+	var out []string
+	for _, a := range strings.Split(os.Getenv("SWARM_EMAIL_TO"), ",") {
+		if a = strings.TrimSpace(a); a != "" {
+			out = append(out, a)
+		}
+	}
+	return out
 }
