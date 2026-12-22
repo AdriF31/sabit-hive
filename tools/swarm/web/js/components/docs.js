@@ -149,7 +149,7 @@ function renderPage(view, path, d) {
 
   // The page's CSP forbids style attributes, so sizes are set through the style object, which it allows.
   const frameFor = (w, hh) => {
-    const f = h("iframe", { class: "doc-frame", src: docUrl(path), sandbox: "", title: `${d.title} at ${w} px`, loading: "lazy" });
+    const f = h("iframe", { class: "doc-frame", src: docUrl(path), sandbox: "allow-scripts", title: `${d.title} at ${w} px`, loading: "lazy" });
     f.style.width = w + "px";
     f.style.height = hh + "px";
     return f;
@@ -161,7 +161,7 @@ function renderPage(view, path, d) {
     press(actual, vpActual);
     stage.replaceChildren();
     if (vpChoice === "fit") {
-      const f = h("iframe", { class: "doc-frame vp-fit", src: docUrl(path), sandbox: "", title: d.title });
+      const f = h("iframe", { class: "doc-frame vp-fit", src: docUrl(path), sandbox: "allow-scripts", title: d.title });
       stage.append(f);
       note.textContent = `Fit: the page uses the width of this panel (${cw} px).`;
       return;

@@ -345,7 +345,6 @@ func (s *Sched) start(ctx context.Context, key string, spec RunSpec, before *Ite
 				s.mu.Unlock()
 			}
 		}
-		openFigCraftForAgent(spec.Agent)
 		if s.Cfg.IdleMinutes > 0 {
 			spec.Idle = time.Duration(s.Cfg.IdleMinutes) * time.Minute
 		}
