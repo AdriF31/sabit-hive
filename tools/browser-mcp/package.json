@@ -1,0 +1,15 @@
+{
+  "name": "sabit-browser-mcp",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Headless browser for Sabit Hive agents, as an MCP server on stdio.",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "check": "node server.mjs --check",
+    "test": "node --test test/*.test.mjs"
+  },
+  "dependencies": {
+    "playwright-core": "~1.61.0"
+  }
+}

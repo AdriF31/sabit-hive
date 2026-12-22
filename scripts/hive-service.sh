@@ -29,6 +29,11 @@ die() { echo "hive-service: $*" >&2; exit 1; }
 build() {
   command -v go >/dev/null || die "go is not on PATH (needed to build the scheduler)"
   (cd "$ROOT/tools/swarm" && go build -o bin/swarm .)
+  # The hive's headless browser (best effort: agents work without it).
+  if [ ! -d "$ROOT/tools/browser-mcp/node_modules/playwright-core" ] && command -v npm >/dev/null; then
+    PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm ci --prefix "$ROOT/tools/browser-mcp" --no-audit --no-fund >/dev/null 2>&1 \
+      || echo "hive-service: browser MCP dependencies not installed (run: make browser-setup)" >&2
+  fi
 }
 
 write_env() {

@@ -158,7 +158,7 @@ aside { min-width: 0; }
 .row { display: flex; gap: var(--s2); justify-content: flex-end; }
 input, textarea, select { border-radius: 8px; }
 textarea { width: 100%; background: var(--bg); border: 1px solid var(--edge); padding: var(--s2); }
-dialog input[type=text] { width: 100%; min-height: 44px; background: var(--bg); border: 1px solid var(--edge); padding: 0 var(--s2); color: var(--text); font-family: var(--mono); }
+dialog input[type=text], dialog input[type=email] { width: 100%; min-height: 44px; background: var(--bg); border: 1px solid var(--edge); padding: 0 var(--s2); color: var(--text); font-family: var(--mono); }
 .facts { display: grid; grid-template-columns: 6rem minmax(0, 1fr); gap: var(--s1) var(--s2); margin: 0 0 var(--s3); font-size: 14px; }
 .facts dt { color: var(--muted); }
 .facts dd { margin: 0; font-family: var(--mono); overflow-wrap: anywhere; }
@@ -438,3 +438,33 @@ dialog select { width: 100%; min-height: 44px; background: var(--bg); border: 1p
 .vp-clip { overflow: hidden; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
 .vp-clip .doc-frame { border: 0; border-radius: 0; margin: 0; transform-origin: 0 0; max-width: none; }
 .vp-fit { width: 100%; }
+
+/* Notifications dialog: who gets email, and about which projects */
+#notify-dialog { width: min(760px, 94vw); }
+#notify-dialog .dlg-title.sub-title { margin-top: var(--s4); padding-top: var(--s3); border-top: 1px solid var(--line); font-size: 15px; }
+#notify-dialog label.field { margin-top: var(--s2); }
+#notify-banners { display: grid; gap: var(--s2); margin-bottom: var(--s2); }
+.banner { margin: 0; padding: var(--s2) var(--s3); border-radius: 8px; border: 1px solid var(--line); font-size: 14px; overflow-wrap: anywhere; }
+.banner.warn { background: var(--warn-bg); color: var(--warn); border-color: transparent; }
+.banner.bad { background: var(--bad-bg); color: var(--bad); border-color: transparent; }
+.banner button { margin-left: var(--s2); min-height: 32px; }
+.subs { list-style: none; margin: 0 0 var(--s2); padding: 0; display: grid; gap: var(--s2); }
+.sub { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--s1) var(--s3); align-items: center; border: 1px solid var(--line); border-radius: 12px; padding: var(--s2) var(--s3); }
+.sub.off { opacity: .72; }
+.sub .who { min-width: 0; }
+.sub .who strong { font-family: var(--mono); font-size: 14px; overflow-wrap: anywhere; }
+.sub .who .nm { color: var(--muted); margin-left: var(--s1); }
+.sub .meta-line { color: var(--muted); font-size: 13px; overflow-wrap: anywhere; grid-column: 1; }
+.sub .meta-line code { font-family: var(--mono); font-size: 12px; }
+.sub .meta-line .fail { color: var(--bad); }
+.sub .acts { grid-column: 2; grid-row: 1 / span 2; display: flex; flex-wrap: wrap; gap: var(--s1); justify-content: flex-end; align-items: center; }
+.sub .acts button { min-height: 36px; padding: 0 var(--s2); }
+.sub .acts .check { display: inline-flex; align-items: center; gap: var(--s1); min-height: 36px; font-size: 14px; }
+.sub .acts input[type=checkbox], .n-enabled input { width: 20px; height: 20px; accent-color: var(--accent); }
+.n-enabled { display: flex; align-items: center; gap: var(--s2); min-height: 44px; margin-bottom: var(--s1); }
+.proj-checks { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 0 var(--s3); margin: 0 0 0 28px; }
+.proj-checks[hidden] { display: none; }
+.proj-checks label { display: flex; align-items: center; gap: var(--s2); min-height: 40px; font-family: var(--mono); font-size: 13px; cursor: pointer; }
+.proj-checks input { width: 18px; height: 18px; margin: 0; accent-color: var(--accent); flex: none; }
+.sub-foot { justify-content: space-between; }
+@media (max-width: 560px) { .sub { grid-template-columns: minmax(0, 1fr); } .sub .acts { grid-column: 1; grid-row: auto; justify-content: flex-start; } }

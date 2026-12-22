@@ -17,7 +17,7 @@ PM2_NAME ?= $(notdir $(CURDIR))
 export PM2_NAME WITH_WEB
 
 .PHONY: doc-text doc-shots test-shots test-e2e figcraft-setup prod-build prod-migrate prod-up prod-down prod-logs prod-ps help init setup dev dev-api dev-web db-up db-down migrate-up migrate-down migrate-new gen db-ddl db-ddl-check \
-        lint lint-api lint-web test test-api test-web docs-lint docs-serve mockups-index skills-update trace-check backlog hive hive-monitor hive-test hive-install hive-uninstall hive-start hive-stop hive-restart hive-status hive-logs verify
+        lint lint-api lint-web test test-api test-web docs-lint docs-serve mockups-index skills-update trace-check backlog hive hive-monitor hive-test hive-install hive-uninstall hive-start hive-stop hive-restart hive-status hive-logs verify browser-setup browser-check browser-test
 
 help: ## List targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  %-16s %s\n",$$1,$$2}'
@@ -120,6 +120,13 @@ hive-logs: ## Follow the service log
 	./scripts/hive-service.sh logs
 hive-test: ## Test the scheduler and monitor (no credits used)
 	cd tools/swarm && go vet ./... && go test -race -count=1 ./...
+
+browser-setup: ## Install the headless browser MCP's dependencies (uses an installed Chromium, downloads none)
+	PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm ci --prefix tools/browser-mcp --no-audit --no-fund
+browser-check: ## Start the headless browser, load a page, take a screenshot
+	node tools/browser-mcp/server.mjs --check
+browser-test: ## Test the headless browser MCP (needs a Chromium)
+	cd tools/browser-mcp && node --test test/*.test.mjs
 
 trace-check: ## Fail on broken REQ / mockup / operationId / test links
 	./scripts/trace-check.sh

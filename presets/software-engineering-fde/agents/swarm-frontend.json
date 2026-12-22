@@ -5,9 +5,10 @@
   "tools": [
     "read",
     "write",
-    "shell"
+    "shell",
+    "@browser"
   ],
-  "includeMcpJson": false,
+  "includeMcpJson": true,
   "resources": [
     "file://.agents/workflows/03-frontend.md",
     "file://.agents/docs/frontend.md",

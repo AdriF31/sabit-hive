@@ -6,10 +6,11 @@
     "read",
     "write",
     "shell",
+    "@browser",
     "web_fetch",
     "web_search"
   ],
-  "includeMcpJson": false,
+  "includeMcpJson": true,
   "resources": [
     "file://AGENTS.md",
     "file://.agents/docs/migration-workflow.md",

@@ -5,9 +5,10 @@
   "tools": [
     "read",
     "write",
-    "shell"
+    "shell",
+    "@browser"
   ],
-  "includeMcpJson": false,
+  "includeMcpJson": true,
   "resources": [
     "file://AGENTS.md",
     "file://.agents/docs/migration-workflow.md",

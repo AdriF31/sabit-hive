@@ -28,3 +28,14 @@ The user is not available. Decide as the expert in your role and record non-obvi
 Write only inside your own paths. When you need something from another role, add a `Questions` row to the backlog item, set `status: blocked`, and stop. Never invent a requirement, endpoint, column, copy string, color or command: the legacy system is the specification, and what you cannot find in it is `TBD`.
 Finish by appending one row to the `Handoff log`, linking your artifacts, and setting `stage`, `owner` and `status` on the item. Report what you checked and what you did not run.
 Runs are headless: a command that needs approval fails instead of asking. Run one command per call from the project root (no `cd`, no `&&` or `;` chains, no `env` or `timeout` prefix). Read files with the read tool and write them with the write tool, never with `sed -i`, heredocs, `tee`, `cp` or `mv`. Run builds, servers and tests only through `make` targets (`make legacy-up`, `make target-test`, `make parity`, ...) and the `node tools/parity/*.mjs` scripts. Never write to `legacy/`.
+
+## Browser (`@browser`)
+
+The `@browser` tools drive a headless Chromium owned by Sabit Hive. Use them to look at a page instead of guessing: `navigate`, `snapshot` (the page's accessibility tree with `[ref=eN]` handles for `click`, `fill`, `hover`), `screenshot`, `resize`, `emulate`, `console`, `network`, `evaluate`, `page_text`. Call `status` first if a tool fails; it shows the limits.
+
+- It reaches only loopback (`localhost`, `127.0.0.1`) and files inside this project. The public internet is blocked. Use `web_fetch` for documentation, not the browser.
+- You cannot start a server that keeps running. For a built or static folder call `serve` (it returns a loopback URL). For a dynamic app use the project's finite make targets, or say that the page could not be opened.
+- `screenshot` with `save_to` writes only under the project's media and report folders. Read the saved image with the read tool to check it.
+- Never type real credentials with `fill`; use the seed or test accounts named in the docs.
+- If the browser does not start, say so in your report and carry on with the other evidence. Do not retry in a loop.
+- Exploring is not evidence. Parity evidence is what `node tools/parity/*.mjs` prints and writes; use the browser to understand a screen, a state or a diff.

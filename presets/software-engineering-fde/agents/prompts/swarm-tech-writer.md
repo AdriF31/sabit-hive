@@ -18,6 +18,16 @@ Do not claim done without evidence you produced in this run.
 Runs are headless: a command that needs approval fails instead of asking. Run one command per call from the repository root (no `cd`, no `&&` or `;` chains), and read files with the read tool. Edit files with the write tool (replace in file), never with `sed -i`, `perl -pi`, python, heredocs, `tee`, `cp` or `mv`: those are refused. Quote paths that contain parentheses (`ls "frontend/src/routes/(app)"`), or the shell check fails to parse them. Use make targets, not the tools behind them (`make gen`, `make test-e2e`, `make test-shots`), and do not prefix commands with `env` or `timeout`. A refusal of one command is not an environment failure: try the real target another way before escalating.
 Never start a command that does not exit on its own: a dev server, `make dev*`, `npm run preview`, a `node` script that listens, a watcher. Kiro turns it into a background job that keeps the run open, and `pkill`, `kill` and `job_cancel` are refused in a headless run, so you cannot stop it and the run hangs until the scheduler times it out. When a task needs a running server, put start, use and stop in one finite command (a make target or script that ends with the server stopped). If no such command exists, add a `Questions` row and stop. Do not leave scratch scripts behind: delete any temporary file you created before you finish.
 
+## Browser (`@browser`)
+
+The `@browser` tools drive a headless Chromium owned by Sabit Hive. Use them to look at a page instead of guessing: `navigate`, `snapshot` (the page's accessibility tree with `[ref=eN]` handles for `click`, `fill`, `hover`), `screenshot`, `resize`, `emulate`, `console`, `network`, `evaluate`, `page_text`. Call `status` first if a tool fails; it shows the limits.
+
+- It reaches only loopback (`localhost`, `127.0.0.1`) and files inside this project. The public internet is blocked. Use `web_fetch` for documentation, not the browser.
+- You cannot start a server that keeps running. For a built or static folder call `serve` (it returns a loopback URL). For a dynamic app use the project's finite make targets, or say that the page could not be opened.
+- `screenshot` with `save_to` writes only under the project's media and report folders. Read the saved image with the read tool to check it.
+- Never type real credentials with `fill`; use the seed or test accounts named in the docs.
+- If the browser does not start, say so in your report and carry on with the other evidence. Do not retry in a loop.
+
 ## Forward-deployed engineering (this preset)
 
 `.agents/docs/fde.md` adds to the workflow above. Where it disagrees with an earlier paragraph, this section wins.

@@ -24,6 +24,8 @@ var vendorFS embed.FS
 
 type Server struct {
 	M        *Manager
+	Subs     *SubStore    // the email list
+	Email    *EmailConfig // the SMTP settings, nil when email is not set up
 	Token    string
 	Loopback bool
 	NoRun    bool
@@ -257,6 +259,9 @@ func (v *Server) Handler() http.Handler {
 			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
 		}
+		if v.Subs != nil && in.Mode == "purge" {
+			go v.Subs.ForgetProject(p.Name) // a purged project is gone; a removed one can come back with its choices
+		}
 		writeJSON(w, map[string]bool{"ok": true})
 	}))
 	mux.HandleFunc("POST /api/projects/{p}/pause", pj(func(p *Project, w http.ResponseWriter, r *http.Request) {
@@ -275,6 +280,8 @@ func (v *Server) Handler() http.Handler {
 		writeJSON(w, map[string]bool{"ok": true})
 	}))
 	v.uploadRoutes(mux, pj)
+	v.notifyRoutes(mux)
+	v.browserRoutes(mux)
 	v.outputRoutes(mux, pj)
 	mux.HandleFunc("POST /api/projects/{p}/goals", pj(func(p *Project, w http.ResponseWriter, r *http.Request) {
 		var in struct{ Text, Mode string }

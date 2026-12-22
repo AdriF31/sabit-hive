@@ -115,7 +115,7 @@ Flags (run from `tools/swarm`): `go run . --root ../.. --addr 127.0.0.1:7777 [--
 
 ## The monitor
 
-- **Header:** the project switcher, **New project** and **Manage** (remove or purge a project), the swarm state of the selected project, autonomy mode and credits used. **Pause**, **Resume** and **New goal** are here. Under it a rail of eight stages shows how many items sit in each and flags any that are running, waiting for review, blocked or escalated.
+- **Header:** the project switcher, **New project** and **Manage** (remove or purge a project), **Notifications** (who gets email, and about which projects), a **Browser: not ready** button only when the headless browser fails its check, the swarm state of the selected project, autonomy mode and credits used. **Pause**, **Resume** and **New goal** are here. Under it a rail of eight stages shows how many items sit in each and flags any that are running, waiting for review, blocked or escalated.
 - **Alerts:** a red or amber block at the top for an escalation (with a reply box), a stuck goal (with **Retry**), or a paused swarm.
 - **Agents:** what each agent is doing now. Selecting one filters the feed to it.
 - **Feed:** every message, tool call and result, handoff, question, answer and escalation, live. Filter by agent, item or run. Tool calls are hidden until you tick **Tool calls**.
@@ -168,7 +168,7 @@ Reply in the banner. Your reply is written to the item's handoff log and `swarm-
 
 The other fields are copied into each new project's own `swarm.config.json`, so a project can differ.
 
-**Email.** The hive emails you when a project needs a decision (an escalation, or a pause with an E-code). Set `SWARM_SMTP_HOST`, `SWARM_SMTP_PORT`, `SWARM_SMTP_USER`, `SWARM_SMTP_PASS`, `SWARM_SMTP_FROM`, `SWARM_SMTP_SECURITY` and `SWARM_PUBLIC_URL` (the link in the mail), and `SWARM_EMAIL_TO` with one or more recipients separated by commas. All recipients get the same message. Put them in `~/.config/sabit-hive/env` for the service and restart. `cd tools/swarm && go run . --email-test` sends a sample. Details: `.agents/docs/swarm.md`.
+**Email.** The hive emails people when a project needs a decision (an escalation, or a pause with an E-code). Who gets it is managed in the monitor: the **Notifications** button in the header lists the addresses and lets you add, edit, switch off, test and remove them, and choose for each address **all projects** (the default, including new ones) or only the projects you tick. The list is stored in the shared Postgres (database `sabit_hive`, next to the projects' databases), with a saved copy so mail still goes out while the database is down. `SWARM_EMAIL_TO` is imported once, on the first start, and then ignored. The SMTP login stays in the environment: `SWARM_SMTP_HOST`, `SWARM_SMTP_PORT`, `SWARM_SMTP_USER`, `SWARM_SMTP_PASS`, `SWARM_SMTP_FROM`, `SWARM_SMTP_SECURITY` and `SWARM_PUBLIC_URL` (the link in the mail); put them in `~/.config/sabit-hive/env` for the service and restart. `cd tools/swarm && go run . --email-test` sends a sample to everyone who is on. Details: `.agents/docs/swarm.md`.
 
 Environment variables: `SWARM_RUNNER` (`auto`, `agy`, or `kiro`), `SWARM_AGY_BIN` (path to `agy`), `SWARM_KIRO_BIN` (path to `kiro-cli`), `SWARM_TOKEN` (see below), `TELEGRAM_BOT_TOKEN`, and `TELEGRAM_ALLOWED_CHAT_IDS`.
 
@@ -185,6 +185,10 @@ The Telegram adapter (`tools/swarm/telegram.go`) runs in-process inside `make hi
 ## FigCraft integration
 
 `swarm-ux` can connect to [FigCraft](https://github.com/storytold/figcraft) (`FigCraft.app` 0.20.0+ via `figcraft-cli mcp`) on both `agy` and `kiro-cli` to author designs live, save `docs/design/design.figcraft`, and export full-page `preview.png` renders into `docs/design/mockups/MK-###-slug/` (shown in `INDEX.md` and the monitor's **Docs → Mockup gallery**). On a server with no screen it runs headless (`figcraft-cli mcp --headless`): `make figcraft-setup` registers it per project with `docs/design/` as the only folder it can read or write. See [.agents/docs/figcraft.md](.agents/docs/figcraft.md) for setup and folder-root alignment.
+
+## Headless browser
+
+Agents that need to look at a page (`swarm-ux`, `swarm-frontend`, `swarm-qa`, `swarm-tech-writer`, and the migration's recorder, builder and parity checker) get a browser from the hive itself: an MCP server over stdio (`tools/browser-mcp`) that uses a Chromium already on the host, so it does not depend on `playwright install`. Run `make browser-setup` once; the hive registers it in each project's `.kiro/settings/mcp.json`. It reaches only loopback and project files, and saves screenshots only into media folders. The monitor header shows **Browser: not ready** when the check fails. See [.agents/docs/browser.md](.agents/docs/browser.md). Kiro runner only.
 
 ## Working with the backlog
 

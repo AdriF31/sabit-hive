@@ -11,7 +11,6 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
-	"strings"
 	"syscall"
 	"time"
 )
@@ -58,6 +57,9 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	mgr := newManager(ctx, abs, cfg, *noRun)
+	subs := newSubStore(dockerPsql(sharedPgContainer), hiveDB(), filepath.Join(hiveConfigDir(), "subscribers.json"), *noRun)
+	mgr.Subs = subs
+	mgr.Browser = newBrowserMCP(abs)
 	if *runnerFlag != "" {
 		mgr.SetRunnerKind(runnerKind)
 	}
@@ -71,21 +73,29 @@ func main() {
 	} else if _, err := os.Stat(mgr.Dir); err != nil {
 		log.Printf("projects directory %s does not exist", mgr.Dir)
 	}
+	ec, ecErr := emailConfigFromEnv()
+	if ecErr != nil {
+		log.Printf("email notifications disabled: %v", ecErr)
+	}
+	// The email list is in the database whether or not SMTP is set up, so it can be managed before it is used.
+	// In monitor-only mode it is only read.
+	go subs.Run(ctx, seedFromEnv())
 	if !*noRun {
 		logFigCraftStartup(mgr.RunnerKind)
+		go mgr.RegisterAllBrowsers(ctx, log.Printf)
 		go mgr.Watch(ctx)
-		if ec, err := emailConfigFromEnv(); err != nil {
-			log.Printf("email notifications disabled: %v", err)
-		} else if ec != nil {
-			log.Printf("email notifications on: %s via %s:%s (%s)", strings.Join(ec.To, ", "), ec.Host, ec.Port, ec.Security)
-			go newEmailNotifier(mgr, ec).Run(ctx)
+		if ec != nil {
+			log.Printf("email notifications on: via %s:%s (%s), from %s; the list is managed in the monitor", ec.Host, ec.Port, ec.Security, ec.From)
+			n := newEmailNotifier(mgr, ec)
+			n.Store = subs
+			go n.Run(ctx)
 		}
 		if tg := newTelegramBotFromEnv(mgr); tg != nil {
 			log.Println("telegram bot enabled")
 			go tg.Run(ctx)
 		}
 	}
-	srv := &http.Server{Addr: *addr, ReadHeaderTimeout: 10 * time.Second, Handler: (&Server{M: mgr, Token: token, Loopback: loop, NoRun: *noRun}).Handler()}
+	srv := &http.Server{Addr: *addr, ReadHeaderTimeout: 10 * time.Second, Handler: (&Server{M: mgr, Subs: subs, Email: ec, Token: token, Loopback: loop, NoRun: *noRun}).Handler()}
 	go func() {
 		<-ctx.Done()
 		srv.Shutdown(context.Background())

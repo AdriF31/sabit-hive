@@ -71,9 +71,11 @@ type ProjectInfo struct {
 }
 
 type Manager struct {
-	Hive       string // the Sabit Hive repository (template, agents, infra)
-	Dir        string // projects directory
-	PGDir      string // infra/postgres
+	Subs       *SubStore   // the email list; nil in tests that do not need it
+	Browser    *BrowserMCP // the hive's headless browser; nil in tests that do not need it
+	Hive       string      // the Sabit Hive repository (template, agents, infra)
+	Dir        string      // projects directory
+	PGDir      string      // infra/postgres
 	Cfg        Config
 	NoRun      bool
 	RunnerKind string
@@ -381,6 +383,9 @@ func (m *Manager) CreateWith(name, preset string) (*Project, error) {
 	meta := ProjectMeta{Name: name, Created: time.Now().UTC().Format(time.RFC3339), APIPort: api, WebPort: web, Preset: pr.Name}
 	if pr.Database {
 		meta.DB = strings.ReplaceAll(name, "-", "_")
+		if meta.DB == hiveDB() {
+			return nil, fmt.Errorf("the name %q is reserved: its database would be the one that holds the hive's own settings", name)
+		}
 	}
 
 	fail := func(err error) (*Project, error) {
@@ -436,6 +441,7 @@ func (m *Manager) CreateWith(name, preset string) (*Project, error) {
 	p.S.Hub.Emit(Event{Kind: "system", Text: fmt.Sprintf("project %s created in %s (api :%d, web :%d, database %s)", name, root, api, web, meta.DB)})
 	m.projects[name] = p
 	if !m.NoRun {
+		m.RegisterBrowser(p)
 		p.S.Pause("setting up the project")
 		m.startLoop(p)
 		go m.runSetup(p)
@@ -690,6 +696,9 @@ func writeEnv(root string, meta ProjectMeta, pgPort int, pgDir string) error {
 		"SHARED_DB_CONTAINER": "sabit-hive-postgres",
 		"HIVE_DB_DIR":         pgDir,
 	}
+	if c := findChromium(); c != "" {
+		set["PW_CHROMIUM_PATH"] = c
+	}
 	b, err := os.ReadFile(filepath.Join(root, ".env.example"))
 	if err != nil {
 		return err
@@ -717,6 +726,37 @@ func writeEnv(root string, meta ProjectMeta, pgPort int, pgDir string) error {
 		}
 	}
 	return os.WriteFile(filepath.Join(root, ".env"), []byte(strings.Join(out, "\n")+"\n"), 0o600)
+}
+
+// findChromium returns a Chromium binary on this host for the project's Playwright (PW_CHROMIUM_PATH), or "".
+// Playwright cannot download one on some hosts (Ubuntu 20.04). A variable so tests can replace it.
+var findChromium = func() string {
+	for _, k := range []string{"PW_CHROMIUM_PATH", "BROWSER_MCP_CHROMIUM"} {
+		if p := os.Getenv(k); p != "" {
+			if st, err := os.Stat(p); err == nil && !st.IsDir() {
+				return p
+			}
+		}
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return ""
+	}
+	// Full Chrome for Testing, newest revision first: it works with any Playwright version that accepts a path.
+	hits, _ := filepath.Glob(filepath.Join(home, ".cache", "ms-playwright", "chromium-*", "chrome-linux64", "chrome"))
+	sort.Slice(hits, func(i, j int) bool { return chromiumRev(hits[i]) > chromiumRev(hits[j]) })
+	for _, h := range hits {
+		if st, err := os.Stat(h); err == nil && !st.IsDir() {
+			return h
+		}
+	}
+	return ""
+}
+
+func chromiumRev(path string) int {
+	dir := filepath.Base(filepath.Dir(filepath.Dir(path)))
+	n, _ := strconv.Atoi(strings.TrimPrefix(dir, "chromium-"))
+	return n
 }
 
 func writeJSON0(path string, v any) error {

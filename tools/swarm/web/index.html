@@ -18,6 +18,9 @@
     <select id="project" hidden></select>
     <button id="manage-project" type="button" hidden>Manage</button>
     <button id="new-project" type="button" hidden>New project</button>
+    <button id="open-notify" type="button">Notifications</button>
+    <button id="browser-state" type="button" hidden>Browser: not ready</button>
+    <span id="browser-msg" class="meta" role="status"></span>
     <span id="run-state" class="pill" role="status">Connecting</span>
     <span id="autonomy" class="meta"></span>
     <span id="credits" class="meta"></span>
@@ -201,6 +204,38 @@
       <button type="submit" id="manage-go" class="danger" disabled>Remove project</button>
     </div>
   </form>
+</dialog>
+<dialog id="notify-dialog" aria-labelledby="notify-title">
+  <span id="notify-title" class="dlg-title">Email notifications</span>
+  <p id="notify-status" class="legend" role="status"></p>
+  <div id="notify-banners"></div>
+  <ul id="notify-list" class="subs" aria-label="Subscribers"></ul>
+  <p id="notify-empty" class="empty" hidden>Nobody is subscribed yet. Add an address below.</p>
+  <form id="notify-form" novalidate>
+    <span id="notify-form-title" class="dlg-title sub-title">Add an address</span>
+    <label class="field" for="n-email">Email address</label>
+    <input id="n-email" type="email" maxlength="254" autocomplete="off" spellcheck="false" required>
+    <label class="field" for="n-name">Name (optional, only shown here)</label>
+    <input id="n-name" type="text" maxlength="80" autocomplete="off">
+    <fieldset class="choice">
+      <legend>Projects this address hears about</legend>
+      <label><input type="radio" name="n-scope" value="all" checked>
+        <span><strong>All projects</strong> including projects you create later.</span></label>
+      <label><input type="radio" name="n-scope" value="some">
+        <span><strong>Only these projects</strong></span></label>
+      <div id="n-projects" class="proj-checks"></div>
+    </fieldset>
+    <label class="check n-enabled"><input id="n-enabled" type="checkbox" checked> Send emails to this address</label>
+    <p id="notify-err" class="err" role="alert"></p>
+    <div class="row">
+      <button type="button" id="notify-cancel-edit" hidden>Cancel edit</button>
+      <button type="submit" id="notify-save" class="primary">Add address</button>
+    </div>
+  </form>
+  <div class="row sub-foot">
+    <button type="button" id="notify-refresh">Check database</button>
+    <button type="button" id="notify-close">Close</button>
+  </div>
 </dialog>
 <ol id="toasts" class="toasts" aria-live="polite" aria-label="Notifications"></ol>
 <script src="table.js"></script>
