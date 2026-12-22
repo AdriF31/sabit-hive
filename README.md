@@ -2,6 +2,8 @@
 
 Sabit Hive runs teams of AI agents that work on their own. The default team, `software-engineering`, builds software with nine agents: a product owner, business analyst, designer, architect, backend and frontend developers, QA, a technical writer for end-user docs, and an executor that carries out your replies to escalations. You give it a goal. It plans, specifies, designs, builds, verifies and documents, and it stops to ask you only when something is urgent. A web monitor (and optional Telegram bot) shows every message, tool call and handoff as it happens. Other **presets** bring other teams: a thesis writer, a legacy-system migrator, a content studio, and the software team with forward-deployed engineering added (see [Presets](#presets)).
 
+Full documentation and a user manual, with screenshots: <https://zakcrust.github.io/sabit-hive/> (source in `site/`, how to rebuild it in [site/src/extending.md](site/src/extending.md)).
+
 It is built on [Antigravity CLI](https://antigravity.google) (`agy`) or [Kiro CLI](https://kiro.dev) (`kiro-cli`), and on a spec-first Go + SvelteKit project template (described in the second half of this file). Sabit Hive is made for [Sabit](https://sabitcommunity.org).
 
 ## How it works

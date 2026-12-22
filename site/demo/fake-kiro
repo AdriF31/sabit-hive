@@ -1,0 +1,7 @@
+#!/bin/sh
+# A stand-in for kiro-cli for the demo hive: passes the start-up check, then idles when asked to run an agent.
+case "$1 $2" in
+  "chat --help") echo "  --output-format <FORMAT>"; echo "  --trust-workspace"; exit 0;;
+esac
+case "$1" in --version|-V|version) echo "kiro-cli 3.13.0"; exit 0;; esac
+exec sleep 600

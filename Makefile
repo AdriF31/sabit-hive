@@ -17,7 +17,7 @@ PM2_NAME ?= $(notdir $(CURDIR))
 export PM2_NAME WITH_WEB
 
 .PHONY: doc-text doc-shots test-shots test-e2e figcraft-setup prod-build prod-migrate prod-up prod-down prod-logs prod-ps help init setup dev dev-api dev-web db-up db-down migrate-up migrate-down migrate-new gen db-ddl db-ddl-check \
-        lint lint-api lint-web test test-api test-web docs-lint docs-serve mockups-index skills-update trace-check backlog hive hive-monitor hive-test hive-install hive-uninstall hive-start hive-stop hive-restart hive-status hive-logs verify browser-setup browser-check browser-test
+        lint lint-api lint-web test test-api test-web docs-lint docs-serve mockups-index skills-update trace-check backlog hive hive-monitor hive-test hive-install hive-uninstall hive-start hive-stop hive-restart hive-status hive-logs verify browser-setup browser-check browser-test site-publish
 
 help: ## List targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  %-16s %s\n",$$1,$$2}'
@@ -127,6 +127,9 @@ browser-check: ## Start the headless browser, load a page, take a screenshot
 	node tools/browser-mcp/server.mjs --check
 browser-test: ## Test the headless browser MCP (needs a Chromium)
 	cd tools/browser-mcp && node --test test/*.test.mjs
+
+site-publish: ## Build the documentation site and publish it to the gh-pages branch
+	./scripts/site-publish.sh
 
 trace-check: ## Fail on broken REQ / mockup / operationId / test links
 	./scripts/trace-check.sh
