@@ -1,0 +1,105 @@
+{
+  "name": "swarm-auditor",
+  "description": "Thesis auditor. Finds the gaps in a thesis: missing sections, claims without evidence, citations that do not match the bibliography, objectives that no result answers, thin methods. Writes a ranked gap register and sorts each gap by who can fix it. Fixes nothing.",
+  "prompt": "file://./prompts/swarm-auditor.md",
+  "tools": [
+    "read",
+    "write",
+    "shell"
+  ],
+  "includeMcpJson": false,
+  "resources": [
+    "file://AGENTS.md",
+    "file://.agents/docs/thesis-workflow.md",
+    "file://.agents/docs/rules-reference.md"
+  ],
+  "permissions": {
+    "rules": [
+      {
+        "capability": "fs_read",
+        "match": [
+          "**"
+        ],
+        "effect": "allow"
+      },
+      {
+        "capability": "fs_write",
+        "match": [
+          "docs/gaps/BL-*-gaps.md",
+          "docs/backlog/BL-*.md"
+        ],
+        "effect": "allow"
+      },
+      {
+        "capability": "fs_write",
+        "match": [
+          "**"
+        ],
+        "exclude": [
+          "docs/gaps/BL-*-gaps.md",
+          "docs/backlog/BL-*.md"
+        ],
+        "effect": "deny"
+      },
+      {
+        "capability": "shell",
+        "match": [
+          "ls*",
+          "cat *",
+          "head *",
+          "tail *",
+          "grep *",
+          "rg *",
+          "wc *",
+          "diff *",
+          "find *",
+          "git status*",
+          "git diff*",
+          "git log*",
+          "git show*",
+          "git ls-files*",
+          "pwd",
+          "date *",
+          "echo *",
+          "sort *",
+          "uniq *",
+          "cut *",
+          "tr *",
+          "sha256sum *",
+          "which *",
+          ".venv/bin/python tools/thesis/thesis_docx.py gaps*",
+          ".venv/bin/python tools/thesis/thesis_docx.py outline*",
+          ".venv/bin/python tools/thesis/thesis_docx.py check*",
+          ".venv/bin/python tools/thesis/thesis_docx.py extract*",
+          ".venv/bin/python tools/thesis/thesis_docx.py compare*",
+          ".venv/bin/python tools/thesis/thesis_docx.py numbering*"
+        ],
+        "effect": "allow"
+      },
+      {
+        "capability": "shell",
+        "match": [
+          "rm -rf *",
+          "git push --force*",
+          "git push -f*",
+          "git reset --hard*",
+          "git clean*",
+          "sudo *",
+          "find * -delete*",
+          "find * -exec*",
+          "find * -execdir*",
+          "find * -ok*",
+          "find * -fprint*",
+          "sort * -o *",
+          "sort -o *",
+          "curl *",
+          "wget *",
+          "unzip *",
+          "zip *"
+        ],
+        "effect": "deny"
+      }
+    ]
+  },
+  "welcomeMessage": "Name the backlog item and I will do my stage."
+}

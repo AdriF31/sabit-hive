@@ -1,0 +1,154 @@
+{
+  "_notes": "Only keys you change need to be here: missing keys use the defaults. Meaning of every key: .agents/docs/rules-reference.md. Defaults follow the common Indonesian thesis layout (A4, margins 4/3/3/3 cm, Times New Roman 12, 1.5 spacing). Change them to match your university guideline.",
+  "language": "id-ID",
+  "metadata": {
+    "title": "",
+    "author": "",
+    "subject": ""
+  },
+  "page": {
+    "size": "A4",
+    "margins_cm": {
+      "top": 3.0,
+      "bottom": 3.0,
+      "left": 4.0,
+      "right": 3.0
+    }
+  },
+  "font": {
+    "name": "Times New Roman",
+    "size_pt": 12,
+    "allowed_other": []
+  },
+  "body": {
+    "align": "justify",
+    "line_spacing": 1.5,
+    "first_line_indent_cm": 1.25,
+    "space_before_pt": 0,
+    "space_after_pt": 0
+  },
+  "headings": {
+    "1": {
+      "size_pt": 14,
+      "bold": true,
+      "italic": false,
+      "caps": true,
+      "align": "center",
+      "line_spacing": 1.5,
+      "space_before_pt": 0,
+      "space_after_pt": 12,
+      "page_break_before": true,
+      "prefix": "BAB {roman}",
+      "break_after_prefix": true
+    },
+    "2": {
+      "size_pt": 12,
+      "bold": true,
+      "italic": false,
+      "caps": false,
+      "align": "left",
+      "line_spacing": 1.5,
+      "space_before_pt": 12,
+      "space_after_pt": 6,
+      "number": "{c}.{s}",
+      "left_indent_cm": 0,
+      "first_line_indent_cm": 0
+    },
+    "3": {
+      "size_pt": 12,
+      "bold": true,
+      "italic": false,
+      "caps": false,
+      "align": "left",
+      "line_spacing": 1.5,
+      "space_before_pt": 6,
+      "space_after_pt": 6,
+      "number": "{c}.{s}.{ss}",
+      "left_indent_cm": 0,
+      "first_line_indent_cm": 0
+    },
+    "4": {
+      "size_pt": 12,
+      "bold": false,
+      "italic": true,
+      "caps": false,
+      "align": "left",
+      "line_spacing": 1.5,
+      "space_before_pt": 6,
+      "space_after_pt": 6,
+      "number": "{c}.{s}.{ss}.{sss}",
+      "left_indent_cm": 0,
+      "first_line_indent_cm": 0
+    }
+  },
+  "front_heading": {
+    "size_pt": 14,
+    "bold": true,
+    "caps": true,
+    "align": "center",
+    "space_before_pt": 0,
+    "space_after_pt": 12
+  },
+  "caption": {
+    "size_pt": 11,
+    "bold": false,
+    "italic": false,
+    "align": "center",
+    "line_spacing": 1.0,
+    "space_before_pt": 6,
+    "space_after_pt": 6,
+    "table_label": "Tabel",
+    "figure_label": "Gambar"
+  },
+  "table": {
+    "font_size_pt": 11,
+    "line_spacing": 1.0,
+    "style": "Table Grid",
+    "header_fill": "D9D9D9"
+  },
+  "quote": {
+    "left_indent_cm": 1.25,
+    "right_indent_cm": 1.25,
+    "line_spacing": 1.0,
+    "italic": false,
+    "space_after_pt": 6
+  },
+  "reference": {
+    "line_spacing": 1.0,
+    "hanging_indent_cm": 1.25,
+    "space_after_pt": 6,
+    "align": "left"
+  },
+  "list": {
+    "left_indent_cm": 1.9,
+    "hanging_cm": 0.63,
+    "line_spacing": 1.5
+  },
+  "page_numbers": {
+    "front": "lowerRoman",
+    "body": "decimal",
+    "cover_unnumbered": true
+  },
+  "toc": {
+    "levels": 3,
+    "required": true,
+    "update_on_open": true
+  },
+  "structure": {
+    "required_sections": [
+      "pendahuluan|introduction",
+      "latar belakang|background",
+      "rumusan masalah|problem statement|research question",
+      "tujuan|objective|aim",
+      "tinjauan pustaka|kajian pustaka|literature review",
+      "metode|method",
+      "hasil|result|finding",
+      "pembahasan|discussion",
+      "kesimpulan|conclusion",
+      "daftar pustaka|references|bibliography"
+    ],
+    "min_words_per_section": 40,
+    "max_source_age_years": 10,
+    "bibliography_heading": "daftar pustaka|references|bibliography|referensi"
+  }
+}

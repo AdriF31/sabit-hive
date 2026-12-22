@@ -1,0 +1,15 @@
+{
+  "item": "BL-000",
+  "headers": {"Accept": "application/json"},
+  "cases": [
+    {"id": "health", "req": "REQ-000", "ac": "AC1", "method": "GET", "path": "/v1/health",
+     "expect": {"status": 200}},
+    {"id": "create", "req": "REQ-000", "ac": "AC2", "method": "POST", "path": "/v1/things",
+     "headers": {"Authorization": "Bearer $LIVE_TOKEN"}, "body": {"name": "Widget"},
+     "expect": {"status": 201, "json": {"$.name": "Widget"}, "has": ["$.id"]}, "save": {"thingId": "$.id"}},
+    {"id": "read", "req": "REQ-000", "ac": "AC2", "method": "GET", "path": "/v1/things/{{thingId}}",
+     "headers": {"Authorization": "Bearer $LIVE_TOKEN"}, "expect": {"status": 200, "json": {"$.id": "{{thingId}}"}}},
+    {"id": "unauthorized", "req": "REQ-000", "ac": "AC3", "method": "GET", "path": "/v1/things/{{thingId}}",
+     "expect": {"status": 401, "contains": "unauthorized"}}
+  ]
+}

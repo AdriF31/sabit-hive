@@ -1,0 +1,111 @@
+{
+  "name": "swarm-researcher",
+  "description": "Thesis researcher. Finds and opens real sources that close the research gaps in the gap register, and records exactly what each source supports. Never cites from memory, never invents a source.",
+  "prompt": "file://./prompts/swarm-researcher.md",
+  "tools": [
+    "read",
+    "write",
+    "shell",
+    "web_fetch",
+    "web_search"
+  ],
+  "includeMcpJson": false,
+  "resources": [
+    "file://AGENTS.md",
+    "file://.agents/docs/thesis-workflow.md",
+    "file://.agents/docs/rules-reference.md"
+  ],
+  "permissions": {
+    "rules": [
+      {
+        "capability": "fs_read",
+        "match": [
+          "**"
+        ],
+        "effect": "allow"
+      },
+      {
+        "capability": "fs_write",
+        "match": [
+          "docs/research/**",
+          "docs/backlog/BL-*.md"
+        ],
+        "effect": "allow"
+      },
+      {
+        "capability": "fs_write",
+        "match": [
+          "**"
+        ],
+        "exclude": [
+          "docs/research/**",
+          "docs/backlog/BL-*.md"
+        ],
+        "effect": "deny"
+      },
+      {
+        "capability": "shell",
+        "match": [
+          "ls*",
+          "cat *",
+          "head *",
+          "tail *",
+          "grep *",
+          "rg *",
+          "wc *",
+          "diff *",
+          "find *",
+          "git status*",
+          "git diff*",
+          "git log*",
+          "git show*",
+          "git ls-files*",
+          "pwd",
+          "date *",
+          "echo *",
+          "sort *",
+          "uniq *",
+          "cut *",
+          "tr *",
+          "sha256sum *",
+          "which *",
+          ".venv/bin/python tools/thesis/thesis_docx.py extract*",
+          ".venv/bin/python tools/thesis/thesis_docx.py outline*"
+        ],
+        "effect": "allow"
+      },
+      {
+        "capability": "shell",
+        "match": [
+          "rm -rf *",
+          "git push --force*",
+          "git push -f*",
+          "git reset --hard*",
+          "git clean*",
+          "sudo *",
+          "find * -delete*",
+          "find * -exec*",
+          "find * -execdir*",
+          "find * -ok*",
+          "find * -fprint*",
+          "sort * -o *",
+          "sort -o *",
+          "curl *",
+          "wget *",
+          "unzip *",
+          "zip *"
+        ],
+        "effect": "deny"
+      },
+      {
+        "capability": "web_fetch",
+        "effect": "allow"
+      },
+      {
+        "capability": "web_search",
+        "effect": "allow"
+      }
+    ]
+  },
+  "welcomeMessage": "Name the backlog item and I will do my stage."
+}

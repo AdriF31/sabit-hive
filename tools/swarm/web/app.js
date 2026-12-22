@@ -60,7 +60,7 @@ async function post(path, body) {
     headers: { "Content-Type": "application/json", "X-Swarm": "1" },
     body: JSON.stringify(body || {}),
   });
-  if (!r.ok) throw new Error((await r.text()).trim() || r.statusText);
+  if (!r.ok) throw new Error(httpProblem(r.status, await r.text()));
   return r.json();
 }
 
@@ -137,6 +137,12 @@ async function selectProject(name) {
   $("i-q").value = "";
   $("b-q").value = "";
   ig.node = null; ig.sig = ""; ig.tableSig = ""; ig.limit = 50;
+  uploads = null;
+  outputs = null; outSel = null;
+  $("out-list").replaceChildren();
+  $("out-view").replaceChildren(h("p", { class: "empty" }, "Select a file."));
+  $("files-slots").replaceChildren();
+  $("files-next").hidden = true;
   fv.limit = { tasks: 200, tools: 200 };
   clearToasts();
   const u = new URL(location.href);
@@ -210,6 +216,7 @@ function renderState() {
   fillSelect($("f-item"), state.items.map((i) => i.id));
   renderGraph();
   renderFeedEmpty();
+  renderFilesTab();
 }
 
 function fillSelect(sel, values) {
@@ -575,15 +582,107 @@ function renderMarkdown(src, into, from) {
   }
 }
 
+// A page or mockup is shown at an exact viewport. The frame gets the real width and height, so its media queries
+// fire as they would on that device, and the whole frame is scaled down to fit the panel. "Actual size" turns the
+// scaling off and scrolls. "Fit" keeps the old behavior: the frame follows the width of the panel.
+const VIEWPORTS = [["360", 360, 800, "Phone"], ["768", 768, 1024, "Tablet"], ["1280", 1280, 800, "Desktop"]];
+const VP_GAP = 24;
+let vpChoice = "fit";
+let vpActual = false;
+let vpWatch = null;
+
+function vpSize(choice) {
+  const v = VIEWPORTS.find((x) => x[0] === choice);
+  if (v) return [v[1], v[2], v[3]];
+  const w = Number(choice);
+  return [w, w < 600 ? 800 : w < 1000 ? 1024 : 800, "Custom"];
+}
+
 function renderPage(view, path, d) {
-  const frame = h("iframe", { class: "doc-frame", src: docUrl(path), sandbox: "", title: d.title });
-  const sizes = [["Fit", ""], ["360", "360px"], ["768", "768px"], ["1280", "1280px"]];
-  const bar = h("div", { class: "vp", role: "group", "aria-label": "Preview width" }, sizes.map(([l, w]) =>
-    h("button", { type: "button", "aria-pressed": w === "", onclick: (ev) => {
-      frame.style.maxWidth = w || "none";
-      for (const b of bar.children) b.setAttribute("aria-pressed", b === ev.currentTarget);
-    } }, l)));
-  view.replaceChildren(docHead(path, d), bar, frame);
+  if (vpWatch) { vpWatch.disconnect(); vpWatch = null; }
+  const stage = h("div", { class: "vp-stage", "aria-live": "polite" });
+  const note = h("p", { class: "legend vp-note", role: "status" });
+  const press = (el, on) => el.setAttribute("aria-pressed", on ? "true" : "false");
+  const buttons = [];
+  const choose = (c) => { vpChoice = c; layout(); };
+  const mkBtn = (label, c, title) => {
+    const b = h("button", { type: "button", "aria-pressed": "false", title: title || "", onclick: () => choose(c) }, label);
+    b.dataset.choice = c;
+    buttons.push(b);
+    return b;
+  };
+  const actual = h("button", { type: "button", "aria-pressed": vpActual ? "true" : "false", title: "Show at 100% and scroll instead of scaling down", onclick: () => { vpActual = !vpActual; layout(); } }, "Actual size");
+  const custom = h("input", { type: "number", id: "vp-custom", min: "280", max: "2560", step: "10", inputmode: "numeric", placeholder: "px", "aria-label": "Custom width in pixels" });
+  custom.addEventListener("keydown", (ev) => { if (ev.key === "Enter") { ev.preventDefault(); applyCustom(); } });
+  const applyCustom = () => {
+    const w = Math.round(Number(custom.value));
+    if (w >= 280 && w <= 2560) choose(String(w));
+    else note.textContent = "Width must be between 280 and 2560 px.";
+  };
+  const bar = h("div", { class: "vp", role: "group", "aria-label": "Preview size" },
+    mkBtn("Fit", "fit", "The frame follows the width of this panel"),
+    ...VIEWPORTS.map(([c, w, hh, name]) => mkBtn(c, c, `${name}: ${w} x ${hh} px`)),
+    mkBtn("All", "all", "Phone, tablet and desktop side by side"),
+    h("span", { class: "vp-sep" }), actual,
+    h("label", { class: "vp-custom", for: "vp-custom" }, "Width"), custom,
+    h("button", { type: "button", onclick: applyCustom }, "Set"));
+
+  // The page's CSP forbids style attributes, so sizes are set through the style object, which it allows.
+  const frameFor = (w, hh) => {
+    const f = h("iframe", { class: "doc-frame", src: docUrl(path), sandbox: "", title: `${d.title} at ${w} px`, loading: "lazy" });
+    f.style.width = w + "px";
+    f.style.height = hh + "px";
+    return f;
+  };
+
+  function layout() {
+    const cw = stage.clientWidth || 600;
+    for (const b of buttons) press(b, b.dataset.choice === vpChoice);
+    press(actual, vpActual);
+    stage.replaceChildren();
+    if (vpChoice === "fit") {
+      const f = h("iframe", { class: "doc-frame vp-fit", src: docUrl(path), sandbox: "", title: d.title });
+      stage.append(f);
+      note.textContent = `Fit: the page uses the width of this panel (${cw} px).`;
+      return;
+    }
+    const items = vpChoice === "all" ? VIEWPORTS.map(([, w, hh, name]) => [w, hh, name]) : [vpSize(vpChoice)];
+    const sum = items.reduce((n, [w]) => n + w, 0);
+    // Side by side when that stays readable (40% or more), otherwise one under the other, each scaled on its own.
+    const rowScale = Math.min(1, (cw - 2 - VP_GAP * (items.length - 1)) / sum);
+    const stacked = !vpActual && items.length > 1 && rowScale < 0.4;
+    const scales = items.map(([w]) => (vpActual ? 1 : stacked ? Math.min(1, (cw - 2) / w) : rowScale));
+    const row = h("div", { class: "vp-row" + (vpActual ? " actual" : "") + (stacked ? " stacked" : "") });
+    items.forEach(([w, hh, name], i) => {
+      const scale = scales[i];
+      const f = frameFor(w, hh);
+      f.style.transform = `scale(${scale})`;
+      const clip = h("div", { class: "vp-clip" }, f);
+      clip.style.width = Math.round(w * scale) + "px";
+      clip.style.height = Math.round(hh * scale) + "px";
+      row.append(h("figure", { class: "vp-slot" }, clip,
+        h("figcaption", { class: "legend" }, `${name} ${w} \u00d7 ${hh} px` + (scale < 0.995 ? `, shown at ${Math.round(scale * 100)}%` : ", actual size"))));
+    });
+    stage.append(row);
+    const [w0, h0] = items[0];
+    const shrunk = scales.some((s) => s < 0.995);
+    note.textContent = items.length > 1
+      ? `Each frame has the real width of its device, so the layout is the one that device would get${shrunk ? "; they are scaled down to fit this panel" : ""}.`
+      : `The page is laid out at ${w0} px wide and ${h0} px tall${shrunk ? `, scaled to ${Math.round(scales[0] * 100)}% to fit this panel. Choose Actual size to see it at 100%.` : "."} Scroll inside the frame for the rest of the page.`;
+  }
+
+  view.replaceChildren(docHead(path, d), bar, note, stage);
+  layout();
+  if (typeof ResizeObserver === "function") {
+    let last = stage.clientWidth;
+    vpWatch = new ResizeObserver(() => {
+      if (!stage.isConnected) { vpWatch.disconnect(); vpWatch = null; return; }
+      if (Math.abs(stage.clientWidth - last) < 2) return;
+      last = stage.clientWidth;
+      requestAnimationFrame(layout);
+    });
+    vpWatch.observe(stage);
+  }
 }
 
 const itemLink = (it) => h("a", { href: "#doc=" + encodeURIComponent(it.path), onclick: (ev) => { ev.preventDefault(); showDoc(it.path); } }, it.id);
@@ -670,15 +769,18 @@ function showTab(name) {
   }
   if (name === "graph") renderGraph();
   if (name === "docs") openDocsTab();
+  if (name === "files") loadUploads();
+  if (name === "output") loadOutputs();
 }
-const tabIds = { "t-feed": "feed", "t-board": "board", "t-graph": "graph", "t-dec": "dec", "t-docs": "docs" };
+const tabIds = { "t-feed": "feed", "t-board": "board", "t-graph": "graph", "t-dec": "dec", "t-docs": "docs", "t-files": "files", "t-output": "output" };
 const tabs = [...document.querySelectorAll("[role=tab]")];
-tabs.forEach((t, i) => {
+tabs.forEach((t) => {
   t.addEventListener("click", () => showTab(tabIds[t.id]));
   t.addEventListener("keydown", (ev) => {
     const d = ev.key === "ArrowRight" ? 1 : ev.key === "ArrowLeft" ? -1 : 0;
     if (!d) return;
-    const n = tabs[(i + d + tabs.length) % tabs.length];
+    const shown = tabs.filter((x) => !x.hidden);
+    const n = shown[(shown.indexOf(t) + d + shown.length) % shown.length];
     n.focus();
     showTab(tabIds[n.id]);
   });
@@ -691,19 +793,21 @@ $("toggle-run").addEventListener("click", async () => {
 });
 
 const dlg = $("goal-dialog");
-$("new-goal").addEventListener("click", () => {
+function openGoalDialog(prefill) {
   $("goal-err").textContent = "";
   const ps = pipelines();
-  const def = state && state.preset ? state.preset.defaultPipeline : "";
+  const def = prefill && prefill.mode ? prefill.mode : state && state.preset ? state.preset.defaultPipeline : "";
   $("goal-modes").replaceChildren(...ps.map((p) => {
     const input = h("input", { type: "radio", name: "goal-mode", value: p.name });
     input.checked = p.name === def;
     return h("label", { title: p.hint || "" }, input, " " + p.title);
   }));
   $("goal-modes").hidden = ps.length < 2;
+  if (prefill && prefill.text) $("goal-text").value = prefill.text;
   dlg.showModal();
   $("goal-text").focus();
-});
+}
+$("new-goal").addEventListener("click", () => openGoalDialog());
 $("goal-cancel").addEventListener("click", () => dlg.close());
 $("goal-form").addEventListener("submit", async (ev) => {
   ev.preventDefault();
@@ -804,4 +908,301 @@ async function start() {
   await refreshProjects();
   setInterval(async () => { await refreshProjects(); await refreshState(); }, 4000);
 }
+
+
+/* ---------- files tab: uploads declared by the preset ---------- */
+
+let uploads = null;
+const slotMsg = {};
+const kb = (n) => (n >= 1 << 20 ? (n / (1 << 20)).toFixed(1) + " MB" : n >= 1024 ? Math.round(n / 1024) + " KB" : n + " B");
+
+function renderFilesTab() {
+  const has = !!(state && state.preset && state.preset.uploads && state.preset.uploads.length);
+  $("t-files").hidden = !has;
+  if (!has && $("t-files").getAttribute("aria-selected") === "true") showTab("feed");
+  const outs = !!(state && state.preset && state.preset.outputs && state.preset.outputs.length);
+  $("t-output").hidden = !outs;
+  if (!outs && $("t-output").getAttribute("aria-selected") === "true") showTab("feed");
+}
+
+async function loadUploads() {
+  if (!cur) return;
+  const mine = cur;
+  try {
+    const r = await fetch(api("/uploads"));
+    if (!r.ok) throw new Error((await r.text()).trim());
+    const d = await r.json();
+    if (mine !== cur) return;
+    uploads = d;
+    renderFiles();
+  } catch (e) {
+    $("files-slots").replaceChildren(h("p", { class: "err", role: "alert" }, "Could not load the uploads: " + e.message));
+  }
+}
+
+function setMsg(slot, kind, lines) {
+  slotMsg[cur + "/" + slot] = { kind, lines };
+  const el = document.getElementById("msg-" + slot);
+  if (el) paintMsg(el, slot);
+}
+
+function paintMsg(el, slot) {
+  const m = slotMsg[cur + "/" + slot];
+  el.className = "msg" + (m && m.kind !== "err" ? " " + m.kind : "");
+  el.replaceChildren(...((m && m.lines) || []).map((l) => h("div", null, l)));
+}
+
+// A proxy in front of the monitor answers with an HTML page; show a sentence instead.
+function httpProblem(status, text) {
+  const t = (text || "").trim();
+  if (status === 413) return "The server in front of the monitor refused the file as too large (HTTP 413). Its upload limit must be raised: see infra/nginx/hive.sabitcommunity.org.conf.";
+  if (status === 401 || status === 403) return t && !t.startsWith("<") ? t : `Not allowed (HTTP ${status}). Sign in again and retry.`;
+  if (status === 502 || status === 503 || status === 504) return `The monitor did not answer (HTTP ${status}). It may be restarting: try again in a moment.`;
+  return t && !t.startsWith("<") ? t : `The upload failed (HTTP ${status}).`;
+}
+
+// XMLHttpRequest, not fetch: it reports upload progress, so a slow or stalled upload is visible instead of a frozen page.
+function xhrUpload(url, fd, onProgress) {
+  return new Promise((resolve, reject) => {
+    const x = new XMLHttpRequest();
+    let stall = null;
+    const watch = () => {
+      clearTimeout(stall);
+      stall = setTimeout(() => onProgress(null), 30000);
+    };
+    x.open("POST", url);
+    x.setRequestHeader("X-Swarm", "1");
+    x.upload.onprogress = (ev) => { watch(); if (ev.lengthComputable) onProgress(ev.loaded / ev.total); };
+    x.upload.onload = () => { clearTimeout(stall); onProgress(1); };
+    x.onload = () => { clearTimeout(stall); resolve({ status: x.status, text: x.responseText }); };
+    x.onerror = () => { clearTimeout(stall); reject(new Error("The connection dropped before the monitor answered. A proxy in front of it may limit the upload size or time.")); };
+    x.onabort = () => { clearTimeout(stall); reject(new Error("The upload was cancelled.")); };
+    watch();
+    x.send(fd);
+    onProgress(0, x);
+  });
+}
+
+async function sendFiles(slot, files) {
+  const readOnly = state && state.monitorOnly;
+  if (readOnly) return setMsg(slot.name, "err", ["This monitor is read-only."]);
+  const list = [...files];
+  if (!list.length) return;
+  const fd = new FormData();
+  const lines = [];
+  for (const f of list) {
+    const ext = "." + (f.name.split(".").pop() || "").toLowerCase();
+    if (!slot.accept.includes(ext)) { lines.push(`${f.name}: ${ext} files are not accepted here (use ${slot.accept.join(", ")})`); continue; }
+    if (f.size > (slot.maxMB || 25) * 1048576) { lines.push(`${f.name}: larger than ${slot.maxMB || 25} MB`); continue; }
+    fd.append("file", f, f.name);
+  }
+  if (![...fd.keys()].length) return setMsg(slot.name, "err", lines);
+  const names = list.map((f) => f.name).join(", ");
+  const total = list.reduce((n, f) => n + f.size, 0);
+  let req = null;
+  const cancel = h("button", { type: "button" }, "Cancel");
+  cancel.addEventListener("click", () => req && req.abort());
+  const el = document.getElementById("msg-" + slot.name);
+  const progress = (frac, x) => {
+    if (x) req = x;
+    if (!el) return;
+    const line = frac === null ? `No data sent for 30 s: ${names}. The connection may be stuck.`
+      : frac >= 1 ? `Sent ${kb(total)}. The monitor is checking ${names}...`
+      : `Uploading ${names}: ${Math.round(frac * 100)}% of ${kb(total)}`;
+    slotMsg[cur + "/" + slot.name] = { kind: frac === null ? "warn" : "ok", lines: [line] };
+    el.className = "msg " + (frac === null ? "warn" : "ok");
+    el.replaceChildren(h("div", null, line, " ", frac !== null && frac >= 1 ? null : cancel));
+  };
+  progress(0);
+  try {
+    const { status, text } = await xhrUpload(api("/uploads/" + encodeURIComponent(slot.name)), fd, progress);
+    let d = null;
+    try { d = JSON.parse(text); } catch { /* not ours */ }
+    if (!d || (!d.saved && !d.errors)) throw new Error(httpProblem(status, text));
+    await finishUpload(slot, d, lines);
+  } catch (e) {
+    setMsg(slot.name, "err", [...lines, e.message]);
+  }
+}
+
+async function finishUpload(slot, d, pre) {
+  const saved = d.saved || [];
+  const warns = saved.flatMap((s) => (s.warnings || []).map((w) => `${s.name}: ${w}`));
+  const errs = [...(pre || []), ...(d.errors || []).map((e) => (e.name ? `${e.name}: ` : "") + e.error)];
+  if (errs.length) setMsg(slot.name, "err", [...saved.map((s) => `Saved ${s.name}`), ...errs, ...warns]);
+  else if (warns.length) setMsg(slot.name, "warn", [...saved.map((s) => `Saved ${s.name} (${kb(s.size)})`), ...warns]);
+  else setMsg(slot.name, "ok", saved.map((s) => `Saved ${s.name} (${kb(s.size)})`));
+  await loadUploads();
+  if (saved.length) showNext();
+}
+
+function showNext() {
+  const g = uploads && uploads.goal;
+  const have = uploads && uploads.slots.some((s) => s.files.length);
+  $("files-next").hidden = !(g && have && !(state && state.monitorOnly));
+  if (!$("files-next").hidden) $("files-next-text").textContent = "Files are in. Add a goal and the team starts with them.";
+}
+$("files-goal").addEventListener("click", () => openGoalDialog(uploads && uploads.goal));
+
+async function sendText(slot, nameEl, textEl, btn) {
+  btn.disabled = true;
+  try {
+    const d = await post(api("/uploads/" + encodeURIComponent(slot.name) + "/text"), { name: nameEl.value, text: textEl.value });
+    textEl.value = ""; nameEl.value = "";
+    await finishUpload(slot, d);
+  } catch (e) {
+    setMsg(slot.name, "err", [e.message]);
+  } finally { btn.disabled = false; }
+}
+
+function renderFiles() {
+  if (!uploads) return;
+  const ro = !!(state && state.monitorOnly);
+  $("files-slots").replaceChildren(...uploads.slots.map((slot) => {
+    const input = h("input", { type: "file", id: "file-" + slot.name, accept: slot.accept.join(","), multiple: slot.multi, disabled: ro });
+    input.addEventListener("change", () => { sendFiles(slot, input.files); input.value = ""; });
+    const drop = h("div", { class: "drop" },
+      h("label", { for: "file-" + slot.name }, slot.multi ? "Choose files" : "Choose a file"), input,
+      h("span", { class: "legend" }, `or drop here. ${slot.accept.join(" ")}, up to ${slot.maxMB || 25} MB.`));
+    drop.addEventListener("dragover", (ev) => { ev.preventDefault(); drop.classList.add("over"); });
+    drop.addEventListener("dragleave", () => drop.classList.remove("over"));
+    drop.addEventListener("drop", (ev) => { ev.preventDefault(); drop.classList.remove("over"); if (!ro) sendFiles(slot, ev.dataTransfer.files); });
+
+    let paste = null;
+    if (slot.text) {
+      const nameEl = h("input", { type: "text", id: "tn-" + slot.name, maxlength: "60", autocomplete: "off", placeholder: "pasted-" + slot.name, disabled: ro });
+      const textEl = h("textarea", { id: "tt-" + slot.name, "aria-label": "Text", spellcheck: "false", disabled: ro });
+      const btn = h("button", { type: "button", class: "primary", disabled: ro }, "Save text");
+      btn.addEventListener("click", () => sendText(slot, nameEl, textEl, btn));
+      paste = h("details", null, h("summary", null, "Paste text instead"),
+        h("label", { for: "tn-" + slot.name, class: "legend" }, "File name (optional, saved as Markdown)"), nameEl,
+        h("label", { for: "tt-" + slot.name, class: "legend" }, "Text"), textEl, btn);
+    }
+    const msg = h("p", { id: "msg-" + slot.name, role: "status" });
+    paintMsg(msg, slot.name);
+    const list = h("ul", { class: "ufiles", "aria-label": slot.title + ": files in this project" }, slot.files.map((f) => {
+      const del = h("button", { type: "button", disabled: ro }, "Delete");
+      let armed = null;
+      del.addEventListener("click", async () => {
+        if (!armed) {
+          del.textContent = "Confirm delete";
+          armed = setTimeout(() => { armed = null; del.textContent = "Delete"; }, 4000);
+          return;
+        }
+        clearTimeout(armed);
+        try {
+          await post(api(`/uploads/${encodeURIComponent(slot.name)}/${encodeURIComponent(f.name)}/delete`));
+          setMsg(slot.name, "ok", [`Deleted ${f.name}`]);
+        } catch (e) { setMsg(slot.name, "err", [e.message]); }
+        loadUploads();
+      });
+      del.setAttribute("aria-label", "Delete " + f.name);
+      return h("li", null, h("span", { class: "n" }, f.name), h("span", { class: "m" }, `${kb(f.size)}, ${new Date(f.modified).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}`), del);
+    }));
+    return h("section", { class: "slot", "aria-labelledby": "sh-" + slot.name },
+      h("h3", { id: "sh-" + slot.name }, slot.title),
+      slot.hint ? h("p", { class: "legend" }, slot.hint) : null,
+      drop, paste, msg,
+      slot.files.length ? list : h("p", { class: "legend" }, "Nothing uploaded yet."));
+  }));
+  showNext();
+}
+
+/* ---------- output tab: list, preview and download of the files a preset produces ---------- */
+
+let outputs = null;
+let outSel = null;
+let outSeq = 0;
+const docxFrames = new Map();
+
+addEventListener("message", (ev) => {
+  const d = ev.data;
+  if (!d || d.swarmDocx == null) return;
+  for (const [id, f] of docxFrames) {
+    if (f.frame.contentWindow !== ev.source) continue;
+    if (d.swarmDocx === "ready") f.frame.contentWindow.postMessage({ id, buf: f.buf }, "*");
+    else if (d.swarmDocx === id) {
+      f.pages = d.pages;
+      if (f.onDone) f.onDone(d);
+    }
+  }
+});
+
+async function loadOutputs() {
+  if (!cur) return;
+  const mine = cur;
+  try {
+    const r = await fetch(api("/outputs"));
+    if (!r.ok) throw new Error(httpProblem(r.status, await r.text()));
+    const d = await r.json();
+    if (mine !== cur) return;
+    outputs = d;
+    renderOutputList();
+  } catch (e) {
+    $("out-list").replaceChildren(h("p", { class: "err", role: "alert" }, "Could not load the files: " + e.message));
+  }
+}
+
+function renderOutputList() {
+  const slots = (outputs && outputs.slots) || [];
+  const any = slots.some((s) => s.files.length);
+  $("out-empty").hidden = any;
+  $("out-list").replaceChildren(...slots.map((slot) => h("section", null,
+    h("h3", null, slot.title),
+    slot.hint ? h("p", { class: "legend" }, slot.hint) : null,
+    slot.files.length ? h("ul", null, slot.files.map((f) => {
+      const b = h("button", { type: "button", "aria-current": outSel && outSel.slot === slot.name && outSel.file === f.name ? "true" : "false" },
+        h("span", { class: "n" }, f.name), h("span", { class: "m" }, `${kb(f.size)}, ${new Date(f.modified).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}`));
+      b.addEventListener("click", () => openOutput(slot, f));
+      return h("li", null, b);
+    })) : h("p", { class: "legend" }, "Empty."))));
+  if (outSel) {
+    const slot = slots.find((s) => s.name === outSel.slot);
+    const still = slot && slot.files.find((f) => f.name === outSel.file);
+    if (!still) { outSel = null; $("out-view").replaceChildren(h("p", { class: "empty" }, "Select a file.")); }
+  }
+}
+
+const outUrl = (slot, name, dl) => api(`/outputs/${encodeURIComponent(slot)}/${encodeURIComponent(name)}`) + (dl ? "?download=1" : "");
+
+async function openOutput(slot, f) {
+  const mine = ++outSeq;
+  outSel = { slot: slot.name, file: f.name };
+  renderOutputList();
+  const ext = "." + f.name.split(".").pop().toLowerCase();
+  const view = $("out-view");
+  const head = h("div", { class: "out-head" }, h("strong", null, f.name), h("span", { class: "meta" }, `${kb(f.size)}`), h("span", { class: "spacer" }),
+    h("a", { href: outUrl(slot.name, f.name, true), download: f.name }, "Download"));
+  view.replaceChildren(head, h("p", { class: "legend" }, "Loading"));
+  try {
+    if (ext === ".pdf") {
+      view.replaceChildren(head, h("p", { class: "out-note legend" }, "PDF files are not previewed here. Use Download."));
+      return;
+    }
+    const r = await fetch(outUrl(slot.name, f.name));
+    if (!r.ok) throw new Error(httpProblem(r.status, await r.text()));
+    if (mine !== outSeq) return;
+    if (ext === ".docx") {
+      const buf = await r.arrayBuffer();
+      if (mine !== outSeq) return;
+      const id = "x" + mine;
+      const frame = h("iframe", { class: "docx-frame", src: "/docxview", sandbox: "allow-scripts", title: "Preview of " + f.name });
+      const zoom = h("select", { id: "out-zoom", "aria-label": "Zoom" }, [["fit", "Fit width"], ["1", "100%"], ["1.25", "125%"], ["0.75", "75%"], ["0.5", "50%"]].map(([v, l]) => h("option", { value: v }, l)));
+      zoom.addEventListener("change", () => frame.contentWindow.postMessage({ id, zoom: zoom.value === "fit" ? "fit" : Number(zoom.value) }, "*"));
+      docxFrames.clear();
+      docxFrames.set(id, { frame, buf, onDone: () => {} });
+      head.insertBefore(h("label", { for: "out-zoom" }, "Zoom "), head.querySelector(".spacer"));
+      head.insertBefore(zoom, head.querySelector(".spacer"));
+      view.replaceChildren(head, h("p", { class: "out-note legend" }, "This preview approximates Word. The table of contents and page numbers fill in when you open the file in Word and press Ctrl+A, then F9."), frame);
+    } else {
+      const text = await r.text();
+      if (mine !== outSeq) return;
+      view.replaceChildren(head, h("pre", { class: "out-text" }, text));
+    }
+  } catch (e) {
+    if (mine === outSeq) view.replaceChildren(head, h("p", { class: "err", role: "alert" }, "Could not open the file: " + e.message));
+  }
+}
+$("out-refresh").addEventListener("click", loadOutputs);
+
 start();

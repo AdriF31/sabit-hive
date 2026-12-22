@@ -1,0 +1,143 @@
+{
+  "name": "swarm-architect",
+  "description": "Designs the migration: target stack decision, architecture, mapping from every legacy part to its target, slice order, data and cutover plan, and the Makefile that runs both systems. Never changes legacy behavior by design.",
+  "prompt": "file://./prompts/swarm-architect.md",
+  "tools": [
+    "read",
+    "write",
+    "shell",
+    "web_fetch",
+    "web_search"
+  ],
+  "includeMcpJson": false,
+  "resources": [
+    "file://AGENTS.md",
+    "file://.agents/docs/migration-workflow.md",
+    "file://.agents/docs/parity-reference.md",
+    "file://CONTEXT.md"
+  ],
+  "permissions": {
+    "rules": [
+      {
+        "capability": "fs_read",
+        "match": [
+          "**"
+        ],
+        "effect": "allow"
+      },
+      {
+        "capability": "fs_write",
+        "match": [
+          "docs/migration/target/**",
+          "docs/migration/slices.md",
+          "docs/migration/slices/**",
+          "docs/adr/**",
+          "docs/api/**",
+          "docs/decisions/**",
+          "docs/migration/matrix.json",
+          "Makefile",
+          "docs/backlog/BL-*.md"
+        ],
+        "effect": "allow"
+      },
+      {
+        "capability": "fs_write",
+        "match": [
+          "**"
+        ],
+        "exclude": [
+          "docs/migration/target/**",
+          "docs/migration/slices.md",
+          "docs/migration/slices/**",
+          "docs/adr/**",
+          "docs/api/**",
+          "docs/decisions/**",
+          "docs/migration/matrix.json",
+          "Makefile",
+          "docs/backlog/BL-*.md"
+        ],
+        "effect": "deny"
+      },
+      {
+        "capability": "shell",
+        "match": [
+          "ls*",
+          "cat *",
+          "head *",
+          "tail *",
+          "grep *",
+          "rg *",
+          "wc *",
+          "diff *",
+          "find *",
+          "git status*",
+          "git diff*",
+          "git log*",
+          "git show*",
+          "git ls-files*",
+          "pwd",
+          "date *",
+          "echo *",
+          "sort *",
+          "uniq *",
+          "cut *",
+          "tr *",
+          "sha256sum *",
+          "which *",
+          "docker ps*",
+          "docker compose ps*",
+          "docker compose logs*",
+          "node tools/parity/coverage.mjs*",
+          "node tools/parity/survey.mjs*",
+          "make legacy-up*",
+          "make legacy-down*",
+          "make legacy-reset*",
+          "make target-*",
+          "make data-*",
+          "make parity*"
+        ],
+        "effect": "allow"
+      },
+      {
+        "capability": "shell",
+        "match": [
+          "rm -rf *",
+          "git push --force*",
+          "git push -f*",
+          "git reset --hard*",
+          "git clean*",
+          "sudo *",
+          "find * -delete*",
+          "find * -exec*",
+          "find * -execdir*",
+          "find * -ok*",
+          "find * -fprint*",
+          "sort * -o *",
+          "sort -o *",
+          "curl *",
+          "wget *",
+          "cp *",
+          "mv *",
+          "rm *",
+          "sed -i*",
+          "tee *",
+          "chmod *",
+          "chown *",
+          "git push*",
+          "git commit*",
+          "git add*"
+        ],
+        "effect": "deny"
+      },
+      {
+        "capability": "web_fetch",
+        "effect": "allow"
+      },
+      {
+        "capability": "web_search",
+        "effect": "allow"
+      }
+    ]
+  },
+  "welcomeMessage": "Name the backlog item and I will do my stage."
+}

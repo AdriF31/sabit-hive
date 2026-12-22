@@ -1,0 +1,120 @@
+{
+  "name": "swarm-lead",
+  "description": "Migration lead and the user's stand-in. Plans goals into items and briefs, routes questions, rules on every intended difference from the legacy system, approves finished items on the user's behalf, escalates only urgent cases. Writes no code and no requirements.",
+  "prompt": "file://./prompts/swarm-lead.md",
+  "tools": [
+    "read",
+    "write",
+    "shell"
+  ],
+  "includeMcpJson": false,
+  "resources": [
+    "file://AGENTS.md",
+    "file://.agents/docs/migration-workflow.md",
+    "file://.agents/docs/parity-reference.md",
+    "file://CONTEXT.md",
+    "file://docs/backlog/_template.md",
+    "file://docs/decisions/_template.md"
+  ],
+  "permissions": {
+    "rules": [
+      {
+        "capability": "fs_read",
+        "match": [
+          "**"
+        ],
+        "effect": "allow"
+      },
+      {
+        "capability": "fs_write",
+        "match": [
+          "docs/backlog/**",
+          "docs/decisions/**",
+          "docs/briefs/**",
+          "CONTEXT.md"
+        ],
+        "effect": "allow"
+      },
+      {
+        "capability": "fs_write",
+        "match": [
+          "**"
+        ],
+        "exclude": [
+          "docs/backlog/**",
+          "docs/decisions/**",
+          "docs/briefs/**",
+          "CONTEXT.md"
+        ],
+        "effect": "deny"
+      },
+      {
+        "capability": "shell",
+        "match": [
+          "ls*",
+          "cat *",
+          "head *",
+          "tail *",
+          "grep *",
+          "rg *",
+          "wc *",
+          "diff *",
+          "find *",
+          "git status*",
+          "git diff*",
+          "git log*",
+          "git show*",
+          "git ls-files*",
+          "pwd",
+          "date *",
+          "echo *",
+          "sort *",
+          "uniq *",
+          "cut *",
+          "tr *",
+          "sha256sum *",
+          "which *",
+          "docker ps*",
+          "docker compose ps*",
+          "docker compose logs*",
+          "node tools/parity/survey.mjs*",
+          "node tools/parity/coverage.mjs*",
+          "make parity*"
+        ],
+        "effect": "allow"
+      },
+      {
+        "capability": "shell",
+        "match": [
+          "rm -rf *",
+          "git push --force*",
+          "git push -f*",
+          "git reset --hard*",
+          "git clean*",
+          "sudo *",
+          "find * -delete*",
+          "find * -exec*",
+          "find * -execdir*",
+          "find * -ok*",
+          "find * -fprint*",
+          "sort * -o *",
+          "sort -o *",
+          "curl *",
+          "wget *",
+          "cp *",
+          "mv *",
+          "rm *",
+          "sed -i*",
+          "tee *",
+          "chmod *",
+          "chown *",
+          "git push*",
+          "git commit*",
+          "git add*"
+        ],
+        "effect": "deny"
+      }
+    ]
+  },
+  "welcomeMessage": "Name the backlog item and I will do my stage."
+}

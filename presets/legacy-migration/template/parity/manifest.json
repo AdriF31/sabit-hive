@@ -1,0 +1,8 @@
+{
+  "legacy": {"base": "http://127.0.0.1:8081"},
+  "target": {"base": "http://127.0.0.1:8082"},
+  "viewports": [360, 768, 1280],
+  "defaults": {"maxDiffPercent": 0.3, "pixelThreshold": 0.1, "sizeTolerancePx": 2},
+  "auth": {},
+  "screens": []
+}

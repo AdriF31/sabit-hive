@@ -151,8 +151,36 @@ type Preset struct {
 	// Media lists the folders whose screenshots and other media are kept out of git and listed in
 	// docs/media-index.md at every checkpoint commit. The template's .gitignore must ignore them.
 	Media []string `json:"media,omitempty"`
+	// Uploads are the file slots the monitor offers (a thesis, a formatting guideline). UploadGoal is the goal it
+	// suggests once files are in.
+	Uploads    []UploadSlot `json:"uploads,omitempty"`
+	UploadGoal *UploadGoal  `json:"uploadGoal,omitempty"`
+	// Outputs are folders the monitor lists in an Output tab, with a preview and a download for each file.
+	Outputs []OutputSlot `json:"outputs,omitempty"`
+	// Overlay is a folder copied over the template, relative to the hive: a preset that reuses another template
+	// and adds or replaces a few files. Optional.
+	Overlay string `json:"overlay,omitempty"`
+	// RouterEscalations lists escalation codes (E9, ...) whose reply goes to the router instead of the executor,
+	// like the mockup review E8. Optional.
+	RouterEscalations []string `json:"routerEscalations,omitempty"`
 	// Models chooses the model per run (Kiro runner only). Absent means every run uses the CLI's default.
 	Models *ModelPolicy `json:"models,omitempty"`
+}
+
+var escalationCode = regexp.MustCompile(`^E[0-9]{1,2}$`)
+
+// answersToRouter reports whether the user's reply to this escalation goes to the router: the mockup review E8
+// always does, and so does any code the preset lists.
+func (p *Preset) answersToRouter(escalation string) bool {
+	if strings.HasPrefix(escalation, "E8") {
+		return true
+	}
+	for _, c := range p.RouterEscalations {
+		if strings.HasPrefix(escalation, c+":") || escalation == c {
+			return true
+		}
+	}
+	return false
 }
 
 func (p *Preset) pipeline(name string) *Pipeline {
@@ -292,6 +320,42 @@ func (p *Preset) validate() error {
 	for _, step := range p.Setup {
 		if len(step) == 0 {
 			return fmt.Errorf("a setup step is empty")
+		}
+	}
+	if p.Overlay != "" {
+		c := filepath.ToSlash(filepath.Clean(p.Overlay))
+		if filepath.IsAbs(p.Overlay) || c == "." || c == ".." || strings.HasPrefix(c, "../") {
+			return fmt.Errorf("overlay %q must be a folder inside the hive", p.Overlay)
+		}
+	}
+	for _, code := range p.RouterEscalations {
+		if !escalationCode.MatchString(code) {
+			return fmt.Errorf("routerEscalations: %q is not an escalation code like E9", code)
+		}
+	}
+	seen := map[string]bool{}
+	for _, u := range p.Uploads {
+		if err := u.validate(); err != nil {
+			return err
+		}
+		if seen[u.Name] {
+			return fmt.Errorf("upload slot %q is declared twice", u.Name)
+		}
+		seen[u.Name] = true
+	}
+	seenOut := map[string]bool{}
+	for _, o := range p.Outputs {
+		if err := o.validate(); err != nil {
+			return err
+		}
+		if seenOut[o.Name] {
+			return fmt.Errorf("output slot %q is declared twice", o.Name)
+		}
+		seenOut[o.Name] = true
+	}
+	if g := p.UploadGoal; g != nil {
+		if len(p.Uploads) == 0 || strings.TrimSpace(g.Text) == "" || p.pipeline(g.Mode) == nil {
+			return fmt.Errorf("uploadGoal needs upload slots, a text and a pipeline of this preset")
 		}
 	}
 	return nil

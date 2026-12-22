@@ -1,0 +1,57 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="color-scheme" content="light dark">
+<style>
+html, body { margin: 0; padding: 0; background: #e6e8ec; font-family: system-ui, sans-serif; }
+@media (prefers-color-scheme: dark) { html, body { background: #1b1730; } }
+#out { padding: 16px 0; }
+#out .docx-wrapper { background: transparent !important; padding: 0 !important; }
+#out .docx-wrapper > section.docx { background: #fff; color: #000; box-shadow: none !important; border: 1px solid #c6c6cd; margin-bottom: 16px !important; }
+#status { font: 13px/1.5 system-ui, sans-serif; color: #45464d; padding: 8px 16px; }
+@media (prefers-color-scheme: dark) { #status { color: #b9bbc9; } }
+#err { color: #ba1a1a; font: 13px ui-monospace, monospace; white-space: pre-wrap; padding: 8px 16px; margin: 0; }
+@media (prefers-color-scheme: dark) { #err { color: #ffb4ab; } }
+</style>
+<div id="status">Waiting for the document</div><pre id="err"></pre><div id="out"></div>
+<!--LIBS-->
+<script>
+(function () {
+  function report(id, extra) {
+    var b = document.body;
+    parent.postMessage(Object.assign({ swarmDocx: id, height: Math.ceil(b.scrollHeight), width: Math.ceil(b.scrollWidth),
+      pages: document.querySelectorAll("#out section.docx").length }, extra || {}), "*");
+  }
+  var mode = "fit";
+  function applyZoom() {
+    if (mode !== "fit") { document.body.style.zoom = String(mode); return; }
+    document.body.style.zoom = "1";
+    var s = document.querySelector("#out section.docx");
+    if (!s) return;
+    var w = s.getBoundingClientRect().width;
+    document.body.style.zoom = String(w > 0 ? Math.min(1, (innerWidth - 24) / w) : 1);
+  }
+  addEventListener("resize", function () { if (mode === "fit") applyZoom(); });
+  addEventListener("message", function (ev) {
+    var d = ev.data;
+    if (ev.source !== parent || !d) return;
+    if (d.zoom === "fit" || typeof d.zoom === "number") { mode = d.zoom; applyZoom(); report(d.id); return; }
+    if (!(d.buf instanceof ArrayBuffer)) return;
+    var out = document.getElementById("out");
+    out.textContent = "";
+    document.getElementById("err").textContent = "";
+    document.getElementById("status").textContent = "Rendering";
+    docx.renderAsync(d.buf, out, null, { className: "docx", inWrapper: true, breakPages: true, ignoreLastRenderedPageBreak: true,
+      renderHeaders: true, renderFooters: true, renderFootnotes: true, renderEndnotes: true, useBase64URL: true, experimental: false }).then(function () {
+      var n = document.querySelectorAll("#out section.docx").length;
+      document.getElementById("status").textContent = n + (n === 1 ? " page" : " pages") + " in this preview. Word may paginate differently.";
+      applyZoom();
+      report(d.id);
+    }, function (e) {
+      document.getElementById("status").textContent = "";
+      document.getElementById("err").textContent = "This file could not be drawn: " + String(e && e.message || e);
+      report(d.id, { failed: true });
+    });
+  });
+  parent.postMessage({ swarmDocx: "ready" }, "*");
+})();
+</script>

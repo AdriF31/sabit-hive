@@ -1,0 +1,120 @@
+{
+  "name": "swarm-tech-writer",
+  "description": "Post-UAT technical writer. After the user signs off UAT, writes the end-user handbook, tutorials, FAQ and release notes in docs/user/, verified against the running UAT build.",
+  "prompt": "file://./prompts/swarm-tech-writer.md",
+  "tools": [
+    "read",
+    "write",
+    "shell"
+  ],
+  "includeMcpJson": false,
+  "resources": [
+    "file://.agents/workflows/05-user-docs.md",
+    "file://.agents/docs/docs-standards.md",
+    "file://CONTEXT.md",
+    "file://DESIGN.md",
+    "file://docs/user/README.md",
+    "skill://.agents/skills/antislop/SKILL.md",
+    "skill://.agents/skills/antislop-copywriting/SKILL.md",
+    "skill://.agents/skills/antislop-extended-ux/SKILL.md",
+    "file://.agents/docs/autonomy.md",
+    "file://.agents/docs/fde.md",
+    "file://.agents/workflows/06-handoff.md",
+    "file://docs/handoff/_template.md"
+  ],
+  "permissions": {
+    "rules": [
+      {
+        "capability": "fs_read",
+        "match": [
+          "**"
+        ],
+        "effect": "allow"
+      },
+      {
+        "capability": "fs_write",
+        "match": [
+          "docs/backlog/BL-*.md",
+          "docs/user/**",
+          "docs/handoff/**"
+        ],
+        "effect": "allow"
+      },
+      {
+        "capability": "fs_write",
+        "match": [
+          "**"
+        ],
+        "exclude": [
+          "docs/backlog/BL-*.md",
+          "docs/user/**",
+          "docs/handoff/**"
+        ],
+        "effect": "deny"
+      },
+      {
+        "capability": "shell",
+        "match": [
+          "make trace-check",
+          "make backlog",
+          "curl -s http://localhost*",
+          "curl * http://localhost*",
+          "make doc-shots*",
+          "make doc-text*",
+          "npx playwright*",
+          "git status*",
+          "git diff*",
+          "git log*",
+          "git show*",
+          "cat *",
+          "ls*",
+          "head *",
+          "tail *",
+          "grep *",
+          "rg *",
+          "wc *",
+          "diff *",
+          "sed -n *",
+          "find *",
+          "git ls-files*",
+          "git branch --show-current",
+          "git rev-parse*",
+          "which *",
+          "pwd",
+          "date *",
+          "echo *",
+          "cut *",
+          "sort *",
+          "uniq *",
+          "tr *",
+          "sha256sum *",
+          "md5sum *",
+          "sleep *",
+          "cp docs/design/screenshots/* docs/user/assets/*",
+          "mkdir -p docs/user/*"
+        ],
+        "effect": "allow"
+      },
+      {
+        "capability": "shell",
+        "match": [
+          "rm -rf *",
+          "git push --force*",
+          "git push -f*",
+          "git reset --hard*",
+          "git clean*",
+          "sudo *",
+          "find * -delete*",
+          "find * -exec*",
+          "find * -execdir*",
+          "find * -ok*",
+          "find * -fprint*",
+          "sort * -o *",
+          "sort -o *"
+        ],
+        "effect": "deny"
+      }
+    ]
+  },
+  "welcomeMessage": "Name the backlog item that passed UAT and where the UAT build runs."
+}

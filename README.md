@@ -1,6 +1,6 @@
 # Sabit Hive
 
-Sabit Hive is a team of nine AI agents that builds software on its own: a product owner, business analyst, designer, architect, backend and frontend developers, QA, a technical writer for end-user docs, and an executor that carries out your replies to escalations. You give it a goal. It plans, specifies, designs, builds, verifies and documents, and it stops to ask you only when something is urgent. A web monitor (and optional Telegram bot) shows every message, tool call and handoff as it happens.
+Sabit Hive runs teams of AI agents that work on their own. The default team, `software-engineering`, builds software with nine agents: a product owner, business analyst, designer, architect, backend and frontend developers, QA, a technical writer for end-user docs, and an executor that carries out your replies to escalations. You give it a goal. It plans, specifies, designs, builds, verifies and documents, and it stops to ask you only when something is urgent. A web monitor (and optional Telegram bot) shows every message, tool call and handoff as it happens. Other **presets** bring other teams: a thesis writer, a legacy-system migrator, a content studio, and the software team with forward-deployed engineering added (see [Presets](#presets)).
 
 It is built on [Antigravity CLI](https://antigravity.google) (`agy`) or [Kiro CLI](https://kiro.dev) (`kiro-cli`), and on a spec-first Go + SvelteKit project template (described in the second half of this file). Sabit Hive is made for [Sabit](https://sabitcommunity.org).
 
@@ -36,6 +36,26 @@ goal ─▶ PO plans backlog items
 | `swarm-master` | Carries out your reply to an escalation: deploy, migration, environment fix, credentials into `.env*`. Never force-pushes or deletes volumes | backlog item, `docs/decisions/`, `.env`, `.env.uat`, `.env.prod` |
 
 Write scopes and safety rules are defined in `.agents/agents/*/agent.md` (for Antigravity, with explicit `tools:` in YAML frontmatter) and `.kiro/agents/*.json` (for Kiro). Agent ids and `tools/swarm/` keep the older name `swarm`; the product name is Sabit Hive.
+
+## Presets
+
+A preset decides what a project is made from: the template, the agents, the stages an item moves through and what is held for you. Pick one when you create a project in the monitor. The default is `software-engineering`; a project keeps its preset. Files and the full format: `.agents/docs/presets.md`.
+
+| Preset | For | Team | Pipelines |
+|---|---|---|---|
+| `software-engineering` | Spec-first Go + SvelteKit software | `po`, `ba`, `ux`, `architect`, `backend`, `frontend`, `qa`, `tech-writer`, `master` | `spec`, `patch` |
+| `software-engineering-fde` | The same, plus forward-deployed engineering (adapted from [senior-fde](https://github.com/Harrypatria/senior-fde), MIT): discovery questions (E9) when core facts are missing, recon of existing code and outside services, integration rules, live verification against the running backend (`make live-verify`), and a handoff note | The same nine | `spec` (adds `discover`, `recon`), `patch` |
+| `thesis` | Writing, importing, editing and formatting a thesis as a Word file that opens without repair, and finding and fixing its gaps with sourced research | `chair`, `author`, `typesetter`, `checker`, `auditor`, `researcher` | `import`, `write`, `gaps`, `edit`, `format` |
+| `legacy-migration` | Moving a legacy system to newer technology while keeping it the same: requirements with evidence, UI and API recorded and compared, every legacy part traced to a verified requirement | `lead`, `archaeologist`, `recorder`, `architect`, `builder`, `parity` | `survey`, `migrate`, `fix` |
+| `content-studio` | Sourced research, market reports and Remotion video | `editor`, `researcher`, `analyst`, `writer`, `producer`, `reviewer` | `video`, `report`, `revise` |
+
+Things a preset can add to the monitor:
+
+- **Files tab:** upload slots the preset declares (`uploads`). The thesis preset takes your `.docx` and your formatting rules (PDF with selectable text, Markdown, text, Word, or pasted text). Uploads are checked against their type, never overwrite a file, and show progress.
+- **Output tab:** the files the team produced (`outputs`), with a download for each and a preview: a `.docx` is drawn page by page in a sandboxed frame (it approximates Word), text as text.
+- **A different team:** `routerEscalations` sends the reply to an escalation such as E9 to the router, and `overlay` lets a preset reuse another preset's template.
+
+To add a preset, see "Adding a preset" in `.agents/docs/presets.md`. `software-engineering-fde` is generated from `software-engineering` by `python3 presets/software-engineering-fde/sync.py`; run it after changing a software agent. Some presets need tools at project setup: the thesis preset a Python virtual environment with `python-docx`, the legacy-migration preset `npm` and a Playwright Chromium.
 
 ## Requirements
 
@@ -78,7 +98,7 @@ sudo cp infra/nginx/hive.sabitcommunity.org.conf /etc/nginx/sites-available/hive
 sudo ln -s ../sites-available/hive.sabitcommunity.org /etc/nginx/sites-enabled/ && sudo nginx -t && sudo systemctl reload nginx
 ```
 
-Run `htpasswd.sh` again with another name to add a user, or with the same name to change the password. The config sends `Host: 127.0.0.1:7777` upstream because the hive refuses other host names, and turns buffering off so the live feed arrives as it happens. Anyone who logs in can start agents that run shell commands as you, so use a long password and keep the hive itself on loopback.
+Run `htpasswd.sh` again with another name to add a user, or with the same name to change the password. The config sends `Host: 127.0.0.1:7777` upstream because the hive refuses other host names, and turns buffering off so the live feed arrives as it happens. Everything else is limited to a 1 MB body; the Files tab's `/api/projects/<name>/uploads/` paths have their own location with a 260 MB limit and a 10 minute timeout, so a thesis uploads. If you installed the config earlier, copy it again and reload nginx, or large uploads fail with HTTP 413. Anyone who logs in can start agents that run shell commands as you, so use a long password and keep the hive itself on loopback.
 
 Other ways to run it:
 
@@ -102,7 +122,10 @@ Flags (run from `tools/swarm`): `go run . --root ../.. --addr 127.0.0.1:7777 [--
 - **Items:** each backlog item with a stage track, owner, status, its handoffs and questions.
 - **Interactions:** a graph and a table of who handed work to or asked whom.
 - **Decisions:** the records in `docs/decisions/`. Review these to see what the team assumed.
-- **Docs:** everything the team wrote, read-only, rendered in the page: requirements, a backlog board, the brief and design system, a mockup gallery (thumbnails, then 360/768/1280 px previews), the ERD and other Mermaid diagrams, the API file, decisions, ADRs and user docs. Search filters by title or path. Mermaid is drawn by a bundled copy of the library (`tools/swarm/vendor/`, MIT) in a sandboxed frame with no network access.
+- **Docs:** everything the team wrote, read-only, rendered in the page: requirements, a backlog board, the brief and design system, a mockup gallery, the ERD and other Mermaid diagrams, the API file, decisions, ADRs and user docs. Search filters by title or path. Mermaid is drawn by a bundled copy of the library (`tools/swarm/vendor/`, MIT) in a sandboxed frame with no network access.
+- **Page and mockup sizes:** an HTML page or mockup opens at an exact device size. **360**, **768** and **1280** lay the page out at that real width (and a device-like height), so its responsive layout is the one that device gets, and scale the frame down to fit the panel. **All** shows the three together (stacked when side by side would be too small), **Width** takes any size from 280 to 2560 px, **Actual size** shows 100% and scrolls, and **Fit** follows the panel.
+- **Files** (presets with uploads): upload your files into the project, with progress, checks and a suggested goal once they are in.
+- **Output** (presets with outputs): the produced files, previewed and downloadable.
 
 The monitor works in light and dark and on a phone. Design notes: `tools/swarm/DESIGN.md`. Accessibility and the antislop gate report: `tools/swarm/ANTISLOP-REPORT.md`.
 
@@ -120,6 +143,7 @@ By default (`"autonomy": "full"`) you are not asked for approvals. Agents decide
 | E6 | The credit budget is reached (the scheduler pauses) |
 | E7 | The environment is broken: toolchain, Docker, database, network |
 | E8 | Mockup review: every finished mockup batch waits for you before the item leaves the mockup stage, in any autonomy mode (`"mockupReview": false` turns it off) |
+| E9 | `software-engineering-fde` only: discovery questions. Fewer than three core facts about a goal are known, so the PO asks up to five questions, once per goal, each with a recommended answer. The reply goes to `swarm-po` |
 
 An E8 banner has **Open mockups** (the gallery in the Docs tab), **Approve**, and a box for the changes you want; the button becomes **Request changes** when you type. An E8 reply goes to `swarm-po`, which releases the item to the next stage or sends it back to `swarm-ux`.
 
@@ -143,6 +167,8 @@ Reply in the banner. Your reply is written to the item's handoff log and `swarm-
 | `maxCreditsTotal` | `0` | Hive only. Credit cap across all projects. `0` means no cap |
 
 The other fields are copied into each new project's own `swarm.config.json`, so a project can differ.
+
+**Email.** The hive emails you when a project needs a decision (an escalation, or a pause with an E-code). Set `SWARM_SMTP_HOST`, `SWARM_SMTP_PORT`, `SWARM_SMTP_USER`, `SWARM_SMTP_PASS`, `SWARM_SMTP_FROM`, `SWARM_SMTP_SECURITY` and `SWARM_PUBLIC_URL` (the link in the mail), and `SWARM_EMAIL_TO` with one or more recipients separated by commas. All recipients get the same message. Put them in `~/.config/sabit-hive/env` for the service and restart. `cd tools/swarm && go run . --email-test` sends a sample. Details: `.agents/docs/swarm.md`.
 
 Environment variables: `SWARM_RUNNER` (`auto`, `agy`, or `kiro`), `SWARM_AGY_BIN` (path to `agy`), `SWARM_KIRO_BIN` (path to `kiro-cli`), `SWARM_TOKEN` (see below), `TELEGRAM_BOT_TOKEN`, and `TELEGRAM_ALLOWED_CHAT_IDS`.
 
@@ -198,6 +224,8 @@ Goals you submit land in `docs/backlog/goals/`. Agents ask each other questions 
 .kiro/agents/             the nine Kiro agents (v3 JSON) and their prompts
 .agents/docs/swarm.md     roles, lifecycle, protocol
 .agents/docs/autonomy.md  who approves, escalation codes E1-E8
+.agents/docs/presets.md   the preset format and every preset's pipelines, team and limits
+presets/                  software-engineering, software-engineering-fde, thesis, legacy-migration, content-studio
 .agents/workflows/05-user-docs.md   the post-UAT documentation workflow
 docs/backlog/             template for a project's items (a project's own live in ~/sabit-hive-project/<name>)
 docs/decisions/           decisions and assumptions the team made for you
@@ -206,12 +234,15 @@ tools/swarm/              scheduler and monitor (Go, no dependencies), DESIGN.md
 scripts/trace-check.sh    traceability gate used by make verify
 swarm.config.json
 infra/postgres/           one shared PostgreSQL for every project
+infra/nginx/              the monitor behind nginx with a login, and the upload location
 scripts/db.sh             database access for make targets (shared or own compose db)
 ```
 
 ## Known limits
 
 - The scheduler and monitor are tested against fake `agy` and `kiro-cli` runners, and initial real runs were observed. A full goal through every stage on real agents has not been run.
+- The presets other than `software-engineering` were tested with their own tool tests (Word files, parity checks, live verification) and with fake runners. No goal has gone through their real agents end to end yet: start with a small one.
+- The `.docx` preview approximates Word, and the thesis tools cannot open Word. Open a finished file in Word once and press Ctrl+A, then F9, before you submit it.
 - `parallel` above 1 is untested.
 - The monitor was checked in Chrome only, with automated accessibility tests (axe-core) and no screen-reader pass.
 - Autonomy removes your approvals, not the checks: the PO reviews files and QA verifies independently. Read `docs/decisions/` for the assumptions the team made.

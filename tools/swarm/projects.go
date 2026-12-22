@@ -71,7 +71,7 @@ type ProjectInfo struct {
 }
 
 type Manager struct {
-	Hive      string // the Sabit Hive repository (template, agents, infra)
+	Hive       string // the Sabit Hive repository (template, agents, infra)
 	Dir        string // projects directory
 	PGDir      string // infra/postgres
 	Cfg        Config
@@ -390,6 +390,11 @@ func (m *Manager) CreateWith(name, preset string) (*Project, error) {
 	if err := scaffold(m.Hive, filepath.Join(m.Hive, pr.Template), root, name); err != nil {
 		return fail(fmt.Errorf("copying the template: %w", err))
 	}
+	if pr.Overlay != "" {
+		if err := scaffold(m.Hive, filepath.Join(m.Hive, pr.Overlay), root, name); err != nil {
+			return fail(fmt.Errorf("copying the overlay: %w", err))
+		}
+	}
 	kiroAgents := filepath.Join(m.Hive, pr.KiroAgents)
 	if _, err := os.Stat(kiroAgents); err == nil {
 		if err := os.MkdirAll(filepath.Join(root, ".kiro"), 0o755); err != nil {
@@ -413,7 +418,7 @@ func (m *Manager) CreateWith(name, preset string) (*Project, error) {
 		return fail(err)
 	}
 	readme := fmt.Sprintf("# %s\n\nBuilt by Sabit Hive from the %s preset. Agents read `AGENTS.md`.\n", name, pr.Title)
-	if pr.Name == defaultPresetName {
+	if filepath.Clean(pr.Template) == "." {
 		readme = fmt.Sprintf("# %s\n\nBuilt by Sabit Hive from the Go + SvelteKit template. Agents read `AGENTS.md`.\n\n- API: http://localhost:%d (`make dev`)\n- Web: http://localhost:%d\n- Database: `%s` on the shared Sabit Hive Postgres (`make db-up`)\n", name, api, web, meta.DB)
 	}
 	if err := os.WriteFile(filepath.Join(root, "README.md"), []byte(readme), 0o644); err != nil {

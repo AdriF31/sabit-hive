@@ -19,7 +19,7 @@ import (
 //go:embed web
 var webFS embed.FS
 
-//go:embed vendor/diagram.html vendor/mermaid.min.js
+//go:embed vendor/diagram.html vendor/mermaid.min.js vendor/docxview.html vendor/docx-preview.min.js vendor/jszip.min.js
 var vendorFS embed.FS
 
 type Server struct {
@@ -235,6 +235,7 @@ func (v *Server) Handler() http.Handler {
 		writeJSON(w, p.S.Hub.Since(since, limit))
 	}))
 	mux.HandleFunc("GET /diagram", serveDiagram)
+	mux.HandleFunc("GET /docxview", serveDocxView)
 	mux.HandleFunc("GET /api/projects/{p}/docs", pj(func(p *Project, w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, listDocs(p.Root))
 	}))
@@ -273,6 +274,8 @@ func (v *Server) Handler() http.Handler {
 		}
 		writeJSON(w, map[string]bool{"ok": true})
 	}))
+	v.uploadRoutes(mux, pj)
+	v.outputRoutes(mux, pj)
 	mux.HandleFunc("POST /api/projects/{p}/goals", pj(func(p *Project, w http.ResponseWriter, r *http.Request) {
 		var in struct{ Text, Mode string }
 		if !decode(w, r, &in) {

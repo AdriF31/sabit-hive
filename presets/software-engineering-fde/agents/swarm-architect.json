@@ -1,0 +1,163 @@
+{
+  "name": "swarm-architect",
+  "description": "Solution/data architect. Owns ERD, migrations, DDL snapshot, data dictionary, diagrams, the OpenAPI contract, and ADRs. Hands the contract to backend and frontend.",
+  "prompt": "file://./prompts/swarm-architect.md",
+  "tools": [
+    "read",
+    "write",
+    "shell",
+    "web_fetch",
+    "web_search"
+  ],
+  "includeMcpJson": false,
+  "resources": [
+    "file://.agents/workflows/02-backend.md",
+    "file://.agents/docs/architecture.md",
+    "file://.agents/docs/docs-standards.md",
+    "file://.agents/docs/backend.md",
+    "file://CONTEXT.md",
+    "file://.agents/docs/autonomy.md",
+    "file://.agents/docs/fde.md",
+    "file://.agents/workflows/00-recon.md",
+    "file://.agents/docs/integrations.md",
+    "file://docs/recon/_template.md",
+    "file://docs/integrations/_template.md"
+  ],
+  "permissions": {
+    "rules": [
+      {
+        "capability": "fs_read",
+        "match": [
+          "**"
+        ],
+        "effect": "allow"
+      },
+      {
+        "capability": "fs_write",
+        "match": [
+          "docs/backlog/BL-*.md",
+          "docs/api/**",
+          "docs/database/**",
+          "docs/diagrams/**",
+          "docs/adr/**",
+          "backend/db/migrations/**",
+          ".env.example",
+          ".env.prod.example",
+          "docker-compose.prod.yml",
+          ".agents/docs/deployment.md",
+          "docs/recon/**",
+          "docs/integrations/**"
+        ],
+        "effect": "allow"
+      },
+      {
+        "capability": "fs_write",
+        "match": [
+          "**"
+        ],
+        "exclude": [
+          "docs/backlog/BL-*.md",
+          "docs/api/**",
+          "docs/database/**",
+          "docs/diagrams/**",
+          "docs/adr/**",
+          "backend/db/migrations/**",
+          ".env.example",
+          ".env.prod.example",
+          "docker-compose.prod.yml",
+          ".agents/docs/deployment.md",
+          "docs/recon/**",
+          "docs/integrations/**"
+        ],
+        "effect": "deny"
+      },
+      {
+        "capability": "shell",
+        "match": [
+          "make db-up",
+          "make db-down",
+          "make migrate-*",
+          "make db-ddl",
+          "make db-ddl-check",
+          "make docs-lint",
+          "make gen",
+          "make trace-check",
+          "git status*",
+          "git diff*",
+          "git log*",
+          "git show*",
+          "cat *",
+          "ls*",
+          "head *",
+          "tail *",
+          "grep *",
+          "rg *",
+          "wc *",
+          "diff *",
+          "sed -n *",
+          "git add*",
+          "git commit*",
+          "git switch*",
+          "git checkout -b*",
+          "git worktree*",
+          "git stash*",
+          "find *",
+          "git ls-files*",
+          "git branch --show-current",
+          "git rev-parse*",
+          "which *",
+          "pwd",
+          "date *",
+          "echo *",
+          "cut *",
+          "sort *",
+          "uniq *",
+          "tr *",
+          "sha256sum *",
+          "md5sum *",
+          "sleep *",
+          "docker ps*",
+          "docker compose ps*",
+          "docker compose logs*",
+          "./scripts/db.sh running",
+          "sqlc version",
+          "goose -version",
+          "golangci-lint --version",
+          "make verify*",
+          "make recon-survey*",
+          "node scripts/recon-survey.mjs*",
+          "make integration-check*"
+        ],
+        "effect": "allow"
+      },
+      {
+        "capability": "shell",
+        "match": [
+          "rm -rf *",
+          "git push --force*",
+          "git push -f*",
+          "git reset --hard*",
+          "git clean*",
+          "sudo *",
+          "find * -delete*",
+          "find * -exec*",
+          "find * -execdir*",
+          "find * -ok*",
+          "find * -fprint*",
+          "sort * -o *",
+          "sort -o *"
+        ],
+        "effect": "deny"
+      },
+      {
+        "capability": "web_fetch",
+        "effect": "allow"
+      },
+      {
+        "capability": "web_search",
+        "effect": "allow"
+      }
+    ]
+  },
+  "welcomeMessage": "Name the approved REQ's backlog item and I will model the data and the contract."
+}

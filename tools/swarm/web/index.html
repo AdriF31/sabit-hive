@@ -51,6 +51,8 @@
       <button role="tab" id="t-graph" aria-controls="p-graph" aria-selected="false" tabindex="-1">Interactions</button>
       <button role="tab" id="t-dec" aria-controls="p-dec" aria-selected="false" tabindex="-1">Decisions</button>
       <button role="tab" id="t-docs" aria-controls="p-docs" aria-selected="false" tabindex="-1">Docs</button>
+      <button role="tab" id="t-files" aria-controls="p-files" aria-selected="false" tabindex="-1" hidden>Files</button>
+      <button role="tab" id="t-output" aria-controls="p-output" aria-selected="false" tabindex="-1" hidden>Output</button>
     </div>
 
     <section id="p-feed" role="tabpanel" aria-labelledby="t-feed">
@@ -123,6 +125,27 @@
         <article id="doc-view" class="doc-view" aria-live="polite" tabindex="-1">
           <p class="empty">Select a document.</p>
         </article>
+      </div>
+    </section>
+
+    <section id="p-output" role="tabpanel" aria-labelledby="t-output" hidden>
+      <div class="outputs">
+        <nav class="out-nav" aria-label="Output files">
+          <div class="doc-tools"><button id="out-refresh" type="button">Refresh</button></div>
+          <div id="out-list"></div>
+          <p id="out-empty" class="empty" hidden>Nothing here yet.</p>
+        </nav>
+        <article id="out-view" class="out-view" aria-live="polite" tabindex="-1">
+          <p class="empty">Select a file.</p>
+        </article>
+      </div>
+    </section>
+
+    <section id="p-files" role="tabpanel" aria-labelledby="t-files" hidden>
+      <div id="files-slots" class="slots"></div>
+      <div id="files-next" class="next" hidden>
+        <p id="files-next-text"></p>
+        <button type="button" id="files-goal" class="primary">Add goal</button>
       </div>
     </section>
   </main>

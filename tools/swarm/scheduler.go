@@ -616,7 +616,7 @@ func (s *Sched) Answer(id, text string) error {
 			return err
 		}
 		next := s.P.Router
-		if s.P.Executor != "" && s.Roles[s.P.Executor] && !strings.HasPrefix(it.Escalation, "E8") {
+		if s.P.Executor != "" && s.Roles[s.P.Executor] && !s.P.answersToRouter(it.Escalation) {
 			next = s.P.Executor
 		}
 		summary := "Answered escalation"

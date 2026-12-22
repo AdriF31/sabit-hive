@@ -1,0 +1,134 @@
+{
+  "name": "swarm-archaeologist",
+  "description": "Reverse-engineers the legacy system into evidence-backed requirements: every route, screen, endpoint, table, job, integration, role and business rule, with file and line. Preserves quirks, invents nothing. Writes no target code.",
+  "prompt": "file://./prompts/swarm-archaeologist.md",
+  "tools": [
+    "read",
+    "write",
+    "shell",
+    "web_fetch",
+    "web_search"
+  ],
+  "includeMcpJson": false,
+  "resources": [
+    "file://AGENTS.md",
+    "file://.agents/docs/migration-workflow.md",
+    "file://.agents/docs/parity-reference.md",
+    "file://CONTEXT.md",
+    "file://docs/migration/inventory.json",
+    "file://docs/migration/matrix.json"
+  ],
+  "permissions": {
+    "rules": [
+      {
+        "capability": "fs_read",
+        "match": [
+          "**"
+        ],
+        "effect": "allow"
+      },
+      {
+        "capability": "fs_write",
+        "match": [
+          "docs/requirements/**",
+          "docs/migration/legacy/**",
+          "docs/migration/inventory.json",
+          "docs/migration/matrix.json",
+          "docs/backlog/BL-*.md"
+        ],
+        "effect": "allow"
+      },
+      {
+        "capability": "fs_write",
+        "match": [
+          "**"
+        ],
+        "exclude": [
+          "docs/requirements/**",
+          "docs/migration/legacy/**",
+          "docs/migration/inventory.json",
+          "docs/migration/matrix.json",
+          "docs/backlog/BL-*.md"
+        ],
+        "effect": "deny"
+      },
+      {
+        "capability": "shell",
+        "match": [
+          "ls*",
+          "cat *",
+          "head *",
+          "tail *",
+          "grep *",
+          "rg *",
+          "wc *",
+          "diff *",
+          "find *",
+          "git status*",
+          "git diff*",
+          "git log*",
+          "git show*",
+          "git ls-files*",
+          "pwd",
+          "date *",
+          "echo *",
+          "sort *",
+          "uniq *",
+          "cut *",
+          "tr *",
+          "sha256sum *",
+          "which *",
+          "docker ps*",
+          "docker compose ps*",
+          "docker compose logs*",
+          "node tools/parity/survey.mjs*",
+          "node tools/parity/coverage.mjs*",
+          "make legacy-up*",
+          "make legacy-down*",
+          "make legacy-reset*"
+        ],
+        "effect": "allow"
+      },
+      {
+        "capability": "shell",
+        "match": [
+          "rm -rf *",
+          "git push --force*",
+          "git push -f*",
+          "git reset --hard*",
+          "git clean*",
+          "sudo *",
+          "find * -delete*",
+          "find * -exec*",
+          "find * -execdir*",
+          "find * -ok*",
+          "find * -fprint*",
+          "sort * -o *",
+          "sort -o *",
+          "curl *",
+          "wget *",
+          "cp *",
+          "mv *",
+          "rm *",
+          "sed -i*",
+          "tee *",
+          "chmod *",
+          "chown *",
+          "git push*",
+          "git commit*",
+          "git add*"
+        ],
+        "effect": "deny"
+      },
+      {
+        "capability": "web_fetch",
+        "effect": "allow"
+      },
+      {
+        "capability": "web_search",
+        "effect": "allow"
+      }
+    ]
+  },
+  "welcomeMessage": "Name the backlog item and I will do my stage."
+}

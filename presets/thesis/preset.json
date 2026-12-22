@@ -1,0 +1,206 @@
+{
+  "name": "thesis",
+  "title": "Thesis writer",
+  "description": "Write, import, edit and format a thesis as a Microsoft Word document. Upload your .docx and formatting guidelines, then add, remove or modify content and fix the format. Every file is structurally checked so Word opens it without repair.",
+  "template": "presets/thesis/template",
+  "kiroAgents": "presets/thesis/agents",
+  "database": false,
+  "setup": [
+    [
+      "python3",
+      "-m",
+      "venv",
+      ".venv"
+    ],
+    [
+      ".venv/bin/pip",
+      "install",
+      "-q",
+      "-r",
+      "tools/thesis/requirements.txt"
+    ]
+  ],
+  "router": "swarm-chair",
+  "executor": "",
+  "defaultPipeline": "import",
+  "uploads": [
+    {
+      "name": "thesis",
+      "title": "Your thesis",
+      "dir": "thesis/source",
+      "accept": [
+        ".docx"
+      ],
+      "maxMB": 50,
+      "hint": "A Word file (.docx). An old .doc or a password-protected file must be saved as a plain .docx in Word first. The team never changes the uploaded file."
+    },
+    {
+      "name": "guidelines",
+      "title": "Formatting rules",
+      "dir": "thesis/guidelines",
+      "accept": [
+        ".pdf",
+        ".md",
+        ".txt",
+        ".docx"
+      ],
+      "maxMB": 25,
+      "text": true,
+      "multi": true,
+      "hint": "The university guideline as a PDF with selectable text, a Markdown or text file, or a Word file. Or paste the rules. A scanned PDF cannot be read."
+    }
+  ],
+  "outputs": [
+    {
+      "name": "out",
+      "title": "Finished documents",
+      "dir": "thesis/out",
+      "accept": [
+        ".docx",
+        ".pdf"
+      ],
+      "hint": "What the team produced. The preview approximates Word. Open the file in Word, press Ctrl+A then F9 to fill in the table of contents and page numbers."
+    },
+    {
+      "name": "source",
+      "title": "Your uploaded thesis",
+      "dir": "thesis/source",
+      "accept": [
+        ".docx"
+      ],
+      "hint": "Exactly as you uploaded it. The team never changes it."
+    },
+    {
+      "name": "guidelines",
+      "title": "Formatting rules you uploaded",
+      "dir": "thesis/guidelines",
+      "accept": [
+        ".pdf",
+        ".md",
+        ".txt",
+        ".docx"
+      ],
+      "hint": "What the team reads to build thesis/rules.json."
+    }
+  ],
+  "uploadGoal": {
+    "mode": "import",
+    "text": "Import my thesis from thesis/source and format it to the rules in thesis/guidelines. Tell me which rules you could not read or apply."
+  },
+  "pipelines": [
+    {
+      "name": "import",
+      "title": "Import and format",
+      "hint": "Upload your thesis (.docx) in thesis/source and your formatting guideline in thesis/guidelines, or state the rules in the goal. Intake, format, review.",
+      "stages": [
+        "intake",
+        "format",
+        "review",
+        "done"
+      ],
+      "plan": "router",
+      "planTask": "New goal from the user: {{goal}}.\nAutonomy mode: {{autonomy}}. Read .agents/docs/thesis-workflow.md and docs/backlog/_template.md. Plan the goal into one backlog item per thesis file to import. For each item copy the template to docs/backlog/BL-###-slug.md (next free number) and set kind import, stage intake, owner swarm-typesetter, status ready, req TBD and a size. Write each brief to docs/briefs/BL-###-brief.md as the protocol says (exact uploaded file names from thesis/source/ and thesis/guidelines/, rules the user wrote in the goal verbatim, unknowns). Record choices in docs/decisions/ and mark guesses assumption: true. Then set status: planned in the goal file and list the item ids in it. If thesis/source/ has no .docx and the goal names none, set status: escalated with E2: the thesis file is missing, and plan nothing else. If neither thesis/guidelines/ nor the goal gives any rule, the item still runs: the typesetter then keeps the defaults in thesis/rules.json and records that decision."
+    },
+    {
+      "name": "write",
+      "title": "Write",
+      "hint": "Write chapters from scratch as Markdown and build the Word file. Outline, draft, format, review.",
+      "stages": [
+        "intake",
+        "outline",
+        "draft",
+        "format",
+        "review",
+        "done"
+      ],
+      "plan": "router",
+      "planTask": "New goal from the user: {{goal}}.\nAutonomy mode: {{autonomy}}. Read .agents/docs/thesis-workflow.md and docs/backlog/_template.md. Plan the goal into backlog items, one per chapter or front/back-matter part (cover, abstract, bibliography), plus one final item to build the whole thesis. For each item copy the template to docs/backlog/BL-###-slug.md (next free number) and set kind write, stage outline, owner swarm-author, status ready, req TBD and a size. Write each brief to docs/briefs/BL-###-brief.md as the protocol says (exact uploaded file names from thesis/source/ and thesis/guidelines/, rules the user wrote in the goal verbatim, unknowns). Record choices in docs/decisions/ and mark guesses assumption: true. Then set status: planned in the goal file and list the item ids in it. Put chapter order and file names (thesis/content/NN-name.md) in each brief. The first item is a rules item: kind write, stage intake, owner swarm-typesetter, which turns the files in thesis/guidelines/ and the rules in the goal into thesis/rules.json before anything is drafted; skip it only when the user's rules are already in thesis/rules.json. Chapter items start at stage outline, owner swarm-author, and are blocked_by the rules item. The last item owns the format stage for the full build."
+    },
+    {
+      "name": "gaps",
+      "title": "Find and fix gaps",
+      "hint": "Audit the thesis, research real sources for the gaps, rewrite, format and review. Audit, research, draft, format, review, done.",
+      "stages": [
+        "intake",
+        "audit",
+        "research",
+        "draft",
+        "format",
+        "review",
+        "done"
+      ],
+      "plan": "router",
+      "planTask": "New goal from the user: {{goal}}.\nAutonomy mode: {{autonomy}}. Read .agents/docs/thesis-workflow.md and docs/backlog/_template.md. Plan the goal into one backlog item per thesis file to audit. For each item copy the template to docs/backlog/BL-###-slug.md (next free number) and set kind gaps, stage audit, owner swarm-auditor, status ready, req TBD and a size. Write each brief to docs/briefs/BL-###-brief.md as the protocol says (exact uploaded file names from thesis/source/ and thesis/guidelines/, rules the user wrote in the goal verbatim, unknowns). Record choices in docs/decisions/ and mark guesses assumption: true. Then set status: planned in the goal file and list the item ids in it. Name the file to audit (the newest .docx in thesis/out/ if the user did not say, else the one in thesis/source/), the parts in scope, the gaps the user already suspects (verbatim), and research constraints the user gave: language, citation style, years, source types. If thesis/rules.json still equals the defaults and thesis/guidelines/ has files, make the first stage intake with owner swarm-typesetter so the rules exist before the audit."
+    },
+    {
+      "name": "edit",
+      "title": "Edit content",
+      "hint": "Add, remove or modify content in the thesis. Draft, review, done.",
+      "stages": [
+        "draft",
+        "review",
+        "done"
+      ],
+      "plan": "direct",
+      "start": {
+        "stage": "draft",
+        "size": "S",
+        "owners": [
+          {
+            "role": "swarm-author",
+            "default": true
+          }
+        ]
+      },
+      "guidance": {
+        "draft": "This is an EDIT item. Do only what the Goal says. Start from the newest .docx in thesis/out/ that the Goal names, else from the file named in the Goal in thesis/source/. Use the apply command with an operations file, then compare input and output and write the result in the handoff row. Do not change formatting rules. If the edit needs a table, picture or equation, add a Questions row to swarm-typesetter and stop. Run `numbering` on the output; if it reports errors (stale or doubled heading numbers), set stage format, owner swarm-typesetter, status ready, so the typesetter runs `format --numbering typed`.\n",
+        "review": "This is an EDIT item. Run check with --fail-on warn and compare the input with the output. The differences must be exactly what the Goal asked. PASS: stage done, status done, owner swarm-chair handoff. FAIL: stage draft, owner swarm-author, status ready, with each failed check.\n"
+      }
+    },
+    {
+      "name": "format",
+      "title": "Fix formatting",
+      "hint": "Apply the formatting rules in thesis/rules.json to a .docx without changing its wording. Format, review, done.",
+      "stages": [
+        "format",
+        "review",
+        "done"
+      ],
+      "plan": "direct",
+      "start": {
+        "stage": "format",
+        "size": "S",
+        "owners": [
+          {
+            "role": "swarm-typesetter",
+            "default": true
+          }
+        ]
+      },
+      "guidance": {
+        "format": "This is a FORMAT item. Do not change wording, except heading numbers repaired by `format --numbering typed`. If the Goal gives new rules, update thesis/rules.json and docs/format/rules-notes.md first, then run format and check. Run `numbering` on the input; if it reports errors, add `--numbering typed`. Compare input and output: the text must be identical apart from heading numbers, and `numbering` on the output must report zero errors.\n",
+        "review": "This is a FORMAT item. Run check with --fail-on warn, `numbering` (zero errors) and compare input with output: no removed or added paragraphs allowed; changed lines may only differ in their leading heading number. PASS: stage done, status done. FAIL: stage format, owner swarm-typesetter, status ready, with each failed check.\n"
+      }
+    }
+  ],
+  "models": {
+    "tiers": [
+      {
+        "name": "cheap",
+        "model": "claude-haiku-5.5"
+      },
+      {
+        "name": "standard",
+        "model": "auto"
+      }
+    ],
+    "use": {
+      "route": "cheap",
+      "repair": "cheap",
+      "goal": "cheap",
+      "swarm-typesetter": "cheap",
+      "swarm-chair:approve": "cheap"
+    },
+    "default": "standard"
+  }
+}

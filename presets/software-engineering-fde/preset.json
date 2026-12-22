@@ -1,0 +1,156 @@
+{
+  "name": "software-engineering-fde",
+  "title": "Software engineering (FDE)",
+  "description": "Spec-first Go + SvelteKit delivery with forward-deployed engineering: discovery questions when core facts are missing, recon of existing code and outside services, integration rules, live verification against the running service, and a handoff note.",
+  "template": ".",
+  "kiroAgents": "presets/software-engineering-fde/agents",
+  "database": true,
+  "setup": [
+    [
+      "make",
+      "setup"
+    ],
+    [
+      "make",
+      "db-up"
+    ]
+  ],
+  "router": "swarm-po",
+  "executor": "swarm-master",
+  "reviewGate": {
+    "stage": "mockup",
+    "role": "swarm-ux",
+    "check": "design-research"
+  },
+  "blockersFrom": "mockup",
+  "defaultPipeline": "spec",
+  "pipelines": [
+    {
+      "name": "spec",
+      "title": "Spec",
+      "hint": "Full cycle with discovery, recon, live verification and a handoff note.",
+      "stages": [
+        "discover",
+        "recon",
+        "spec",
+        "mockup",
+        "api",
+        "build",
+        "verify",
+        "uat",
+        "userdocs",
+        "done"
+      ],
+      "plan": "router",
+      "planTask": "New goal from the user: {{goal}}.\nAutonomy mode: {{autonomy}}. Read .agents/docs/autonomy.md, .agents/docs/fde.md, .agents/workflows/00-discover.md and docs/backlog/_template.md. First write docs/discovery/DISC-###.md from docs/discovery/_template.md (next free number) and count the five core facts that the goal, docs/discovery/, docs/decisions/ or the repository state. If fewer than 3 are known and no earlier discovery file answers them: create one item docs/backlog/BL-###-discovery-<slug>.md from the template with kind spec, stage discover, owner swarm-po, status escalated and escalation \"E9: Discovery questions. 1) ... (recommended: ...) ...\" with at most 5 questions that change the design, set asked: true in the discovery file, set status: planned in the goal file, list that item id, and stop. Otherwise plan the goal into backlog items of size L or smaller: copy the template to docs/backlog/BL-###-slug.md (next free number), req TBD; an item that touches existing code, data or an outside service gets stage recon, owner swarm-architect; every other item gets stage spec, owner swarm-ba; status ready; link the discovery file in each item's Artifacts. Record the product direction (audience, tone, constraints, assumptions) in docs/decisions/ as the stand-in for the DESIGN.md interview, guesses marked assumption: true. Then set status: planned in the goal file and list the item ids in it.",
+      "guidance": {
+        "discover": "This is a DISCOVERY item. If the newest handoff row is the user's reply to the E9 questions: copy each answer into the discovery file it names as a known fact, then plan the goal into real items as the planning rules in .agents/workflows/00-discover.md step 3 say (recon or spec start, discovery file linked), list the new ids in the goal file, and set this item stage done, status done. If there is no reply yet, change nothing. Never ask a second round of questions: decide what is still open and mark it assumption: true.\n",
+        "recon": "This is the RECON stage (.agents/workflows/00-recon.md). Write docs/recon/BL-###-recon.md with evidence for every claim, create or update an integration card for every outside service, run make integration-check, then add a handoff row to swarm-ba, set stage spec, owner swarm-ba, status ready. Do not write the requirement, the API contract or code in this stage.\n"
+      }
+    },
+    {
+      "name": "patch",
+      "title": "Patch",
+      "hint": "A bug fix or small tweak. Build, verify, done.",
+      "stages": [
+        "build",
+        "verify",
+        "done"
+      ],
+      "plan": "direct",
+      "start": {
+        "stage": "build",
+        "size": "S",
+        "owners": [
+          {
+            "role": "swarm-frontend",
+            "default": true,
+            "keywords": [
+              "button",
+              "page",
+              "screen",
+              "ui",
+              "css",
+              "style",
+              "layout",
+              "color",
+              "colour",
+              "text",
+              "label",
+              "icon",
+              "modal",
+              "dialog",
+              "form",
+              "input",
+              "svelte",
+              "frontend",
+              "mobile",
+              "responsive",
+              "margin",
+              "padding",
+              "font",
+              "link",
+              "menu",
+              "navbar",
+              "sidebar"
+            ]
+          },
+          {
+            "role": "swarm-backend",
+            "keywords": [
+              "api",
+              "endpoint",
+              "handler",
+              "service",
+              "repository",
+              "sql",
+              "query",
+              "database",
+              "db",
+              "migration",
+              "server",
+              "backend",
+              "go",
+              "cron",
+              "webhook",
+              "500",
+              "validation"
+            ]
+          }
+        ]
+      },
+      "guidance": {
+        "build": "This is a PATCH item: a small fix or tweak that does not run the full cycle. Do only what the Goal says. Do not write a REQ, a mockup, an ADR or user docs. Cite the existing REQ, MK id and operationId the change touches in the item's Artifacts. For a bug fix write the failing test first. For a UI change follow the existing mockup, load the antislop skills and run the Delivery Gate. Hard limit: this item must not change docs/api/openapi.yaml, add a migration, change the auth model, or add a screen or endpoint. If it needs any of those, change nothing, add a Questions row to swarm-po that starts with `needs spec mode:` and gives the reason, set status blocked, and stop. When done, run `make verify`, add a handoff row to swarm-qa, set stage verify, owner swarm-qa, status ready. Do not use needs-review.\n",
+        "verify": "This is a PATCH item: a small fix or tweak that does not run the full cycle. You are the independent verifier. Run `make verify STRICT=1` yourself and read the diff. For a bug fix, check that a test fails without the change and passes with it. For a UI change, check it still matches the mockup it cites and run the antislop Delivery Gate. PASS: set stage done, status done, add a handoff row to swarm-po with the pasted verify output. There is no UAT and there are no user docs for a patch. FAIL: set stage build, owner the developer who made the change, status ready, and list each failure in the handoff row. If the patch changes API behavior and docs/verification/ has a case file for the item it fixes, run make live-verify ITEM=<that item> and paste the summary line.\n",
+        "route": "This is a PATCH item: a small fix or tweak that does not run the full cycle. If an open question starts with `needs spec mode:`, promote the item: set kind spec, stage spec, owner swarm-ba, status ready, and add a handoff row to swarm-ba with the reason and the Goal, so the full cycle runs. Otherwise answer it and keep kind patch.\n"
+      }
+    }
+  ],
+  "media": [
+    "docs/design/screenshots",
+    "docs/backlog/reports",
+    "docs/user/assets"
+  ],
+  "models": {
+    "tiers": [
+      {
+        "name": "cheap",
+        "model": "claude-haiku-5.5"
+      },
+      {
+        "name": "standard",
+        "model": "auto"
+      }
+    ],
+    "use": {
+      "route": "cheap",
+      "repair": "cheap",
+      "goal": "cheap"
+    },
+    "default": "standard"
+  },
+  "overlay": "presets/software-engineering-fde/overlay",
+  "routerEscalations": [
+    "E9"
+  ]
+}

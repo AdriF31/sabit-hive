@@ -1,0 +1,43 @@
+{
+  "name": "swarm-master",
+  "description": "Executor of the user's replies to escalations. Has full shell and file access, used only for what the user's newest reply authorises (deploy, migrate, fix the environment, apply credentials, and any destructive step the reply names). Records the result and hands the item back to the product owner. Writes no product code unless the reply says to.",
+  "prompt": "file://./prompts/swarm-master.md",
+  "tools": [
+    "read",
+    "write",
+    "shell"
+  ],
+  "includeMcpJson": false,
+  "resources": [
+    "file://.agents/docs/swarm.md",
+    "file://.agents/docs/autonomy.md",
+    "file://.agents/docs/deployment.md",
+    "file://.agents/docs/workflow.md"
+  ],
+  "permissions": {
+    "rules": [
+      {
+        "capability": "fs_read",
+        "match": [
+          "**"
+        ],
+        "effect": "allow"
+      },
+      {
+        "capability": "fs_write",
+        "match": [
+          "**"
+        ],
+        "effect": "allow"
+      },
+      {
+        "capability": "shell",
+        "match": [
+          "*"
+        ],
+        "effect": "allow"
+      }
+    ]
+  },
+  "welcomeMessage": "Name the backlog item whose escalation the user answered."
+}

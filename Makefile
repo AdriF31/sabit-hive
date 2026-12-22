@@ -151,3 +151,6 @@ prod-logs: ## Follow pm2 logs for this app
 	$(PROD) sh -c 'pm2 logs "$$PM2_NAME"'
 prod-ps: ## Show pm2 status
 	$(PROD) pm2 list
+
+# Optional targets a preset adds (software-engineering-fde ships fde.mk). Absent file: nothing happens.
+-include fde.mk

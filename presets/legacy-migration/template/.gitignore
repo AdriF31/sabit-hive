@@ -1,0 +1,16 @@
+.env
+.env.*
+!.env.example
+.DS_Store
+node_modules/
+tools/parity/node_modules/
+.swarm/
+.kiro/settings/
+legacy/node_modules/
+legacy/vendor/
+target/node_modules/
+
+# Screenshots and diffs: on disk, not in git. docs/media-index.md lists them.
+parity/shots/
+parity/report/diff/
+docs/design/legacy-ui/screenshots/

@@ -1,0 +1,112 @@
+{
+  "name": "legacy-migration",
+  "title": "Legacy migration",
+  "description": "Migrate a legacy system to newer technology while keeping it the same: requirements reverse-engineered with evidence, UI and UX recorded and compared pixel for pixel, API answers replayed, and every legacy part traced to a verified requirement.",
+  "template": "presets/legacy-migration/template",
+  "kiroAgents": "presets/legacy-migration/agents",
+  "database": false,
+  "setup": [
+    [
+      "npm",
+      "--prefix",
+      "tools/parity",
+      "install",
+      "--no-audit",
+      "--no-fund"
+    ],
+    [
+      "npm",
+      "--prefix",
+      "tools/parity",
+      "exec",
+      "--",
+      "playwright",
+      "install",
+      "chromium"
+    ]
+  ],
+  "router": "swarm-lead",
+  "executor": "",
+  "defaultPipeline": "survey",
+  "blockersFrom": "discover",
+  "pipelines": [
+    {
+      "name": "survey",
+      "title": "Survey the legacy system",
+      "hint": "Put the legacy project in legacy/ first. Discover, capture, design, verify. Run this before any migrate goal.",
+      "stages": [
+        "discover",
+        "capture",
+        "design",
+        "verify",
+        "review",
+        "done"
+      ],
+      "plan": "router",
+      "planTask": "New goal from the user: {{goal}}.\nAutonomy mode: {{autonomy}}. Read .agents/docs/migration-workflow.md and docs/backlog/_template.md. Check that legacy/ contains the legacy project (ls legacy). If it is empty, set status: escalated with E2: the legacy source is missing, and plan nothing. Otherwise run `node tools/parity/survey.mjs` and read it. Plan the goal into items. For each item copy the template to docs/backlog/BL-###-slug.md (next free number) and set kind survey, stage discover, owner swarm-archaeologist, status ready, req TBD and a size. Write each brief to docs/briefs/BL-###-brief.md. Record choices in docs/decisions/ and mark guesses assumption: true. Then set status: planned in the goal file and list the item ids in it. BL-001 is the Foundation item for the whole system: how to run it, the inventory skeleton, the target technology, the slice order, the Makefile. Then one item per functional area found by the survey, each blocked_by BL-001. Each brief names the folders, routes and tables of its area and the user's words about the target technology verbatim, or says `target technology: not stated`."
+    },
+    {
+      "name": "migrate",
+      "title": "Migrate slices",
+      "hint": "One item per slice from docs/migration/slices.md. Design, build, verify, review. Run after the survey is done.",
+      "stages": [
+        "design",
+        "build",
+        "verify",
+        "review",
+        "done"
+      ],
+      "plan": "router",
+      "planTask": "New goal from the user: {{goal}}.\nAutonomy mode: {{autonomy}}. Read .agents/docs/migration-workflow.md and docs/backlog/_template.md. Read docs/migration/slices.md and docs/migration/matrix.json. If slices.md is missing, plan only a survey Foundation item (kind survey, stage discover, owner swarm-archaeologist) and say in the goal file that a migrate goal must be added once the survey is approved. Otherwise plan one item per slice the goal covers (all slices, in the order of slices.md, when the goal does not narrow it). For each item copy the template to docs/backlog/BL-###-slug.md (next free number) and set kind migrate, stage design, owner swarm-architect, status ready, req TBD and a size. Write each brief to docs/briefs/BL-###-brief.md. Record choices in docs/decisions/ and mark guesses assumption: true. Then set status: planned in the goal file and list the item ids in it. Each brief lists the slice's REQ ids, inventory ids, the parity case ids that already exist, and blocked_by for the slices it depends on. Do not plan a slice whose requirements are missing from the matrix: ask swarm-archaeologist through a Questions row."
+    },
+    {
+      "name": "fix",
+      "title": "Fix a parity difference",
+      "hint": "A failing parity case or a regression in a migrated slice. Build, verify, done.",
+      "stages": [
+        "build",
+        "verify",
+        "done"
+      ],
+      "plan": "direct",
+      "start": {
+        "stage": "build",
+        "size": "S",
+        "owners": [
+          {
+            "role": "swarm-builder",
+            "default": true
+          }
+        ]
+      },
+      "guidance": {
+        "build": "This is a FIX item: a failing parity case or a regression in a migrated slice. Reproduce it with the case the Goal names (cite its id and the report). Fix the target only. Never change legacy, parity cases, golden answers, masks or tolerances. If the case itself looks wrong, add a Questions row to swarm-recorder and stop. When the case and the rest of its slice pass, update docs/migration/matrix.json and add a handoff row to swarm-parity, set stage verify, owner swarm-parity, status ready. Do not use needs-review.\n",
+        "verify": "This is a FIX item. You are the independent checker. Rerun the named case and every parity case of its slice, with both systems running, and run coverage for the slice. PASS: set stage done, status done, add a handoff row to swarm-lead with what you ran. FAIL: set stage build, owner swarm-builder, status ready, and list each failing case.\n"
+      }
+    }
+  ],
+  "media": [
+    "parity/shots",
+    "parity/report/diff",
+    "docs/design/legacy-ui/screenshots"
+  ],
+  "models": {
+    "tiers": [
+      {
+        "name": "cheap",
+        "model": "claude-haiku-5.5"
+      },
+      {
+        "name": "standard",
+        "model": "auto"
+      }
+    ],
+    "use": {
+      "route": "cheap",
+      "repair": "cheap",
+      "goal": "cheap",
+      "swarm-lead:approve": "cheap"
+    },
+    "default": "standard"
+  }
+}
