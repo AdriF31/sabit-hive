@@ -189,8 +189,8 @@ var idleTick = 15 * time.Second
 
 // idleWatch cancels the run when it has been silent for idle with no tool call in flight.
 // It reports through fired whether it was the one that ended the run.
-func idleWatch(ctx context.Context, idle time.Duration, last, inflight *atomic.Int64, fired *atomic.Bool, stop context.CancelFunc) {
-	t := time.NewTicker(idleTick)
+func idleWatch(ctx context.Context, idle, tick time.Duration, last, inflight *atomic.Int64, fired *atomic.Bool, stop context.CancelFunc) {
+	t := time.NewTicker(tick)
 	defer t.Stop()
 	for {
 		select {
@@ -240,7 +240,7 @@ func runCLI(ctx context.Context, bin string, args []string, root, runID string, 
 			last.Store(time.Now().UnixNano())
 			inner(e)
 		}
-		go idleWatch(cctx, idle, &last, &inflight, &idled, stop)
+		go idleWatch(cctx, idle, idleTick, &last, &inflight, &idled, stop) // idleTick is read here, not in the goroutine
 	}
 	res := parse(stdout, base, emit)
 	werr := cmd.Wait()
